@@ -82,6 +82,7 @@ test('room objects open their apps; hidden records count once and persist', () =
             };
         if (name === '../UI/EventBus')
             return { default: { dispatch: (n, d) => events.push([n, d]) } };
+        if (name === '../Utils/StaticBatch') return { STILL: 1 };
         return require(name);
     }, exports);
 
@@ -96,6 +97,25 @@ test('room objects open their apps; hidden records count once and persist', () =
     frame();
     assert.equal(label.hidden, false);
     assert.equal(label.textContent, 'Music');
+    // Near an edge the label stays whole on the screen.
+    globalThis.innerWidth = 600;
+    label.offsetWidth = 200;
+    const edge = { ...centre, clientX: 590 };
+    const { hit } = interact;
+    interact.hit = () => ({ label: 'Music', run() {} });
+    listeners.pointermove(edge);
+    frame();
+    assert.equal(label.style.left, '378px', '14 px right of here, and 8 spare');
+    const edgeTap = { ...edge, clientY: 20, pointerType: 'touch' };
+    listeners.pointerdown(edgeTap);
+    listeners.pointerup(edgeTap);
+    assert.equal(label.style.left, '492px', 'centred on a tap, 8 spare');
+    assert.equal(label.style.top, '60px', 'and not above the screen');
+    listeners.pointercancel();
+    frame();
+    interact.hit = hit;
+    delete label.offsetWidth;
+    globalThis.innerWidth = 1000;
     listeners.pointerdown(centre);
     listeners.pointerup({ ...centre, clientX: 560 });
     assert.equal(

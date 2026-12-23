@@ -13,7 +13,7 @@ import Interactables from './Interactables';
 import RecordsReward from './Reward';
 import bus from '../UI/EventBus';
 import { weatherFeed } from '../Utils/weatherFeed';
-import { batchStatic, mergeModel } from '../Utils/StaticBatch';
+import { batchRoom, batchStatic, mergeModel } from '../Utils/StaticBatch';
 import type Quality from '../Utils/Quality';
 import type { QualitySettings } from '../Utils/Quality';
 /** Let the page paint and answer; a hidden tab gets no animation frames. */
@@ -94,7 +94,6 @@ export default class World {
                     // He arrives after the room's quality passes below:
                     // the same ones, for him alone.
                     const { tier } = this.application.quality;
-                    if (tier === 'low') simplifyMaterials(bear);
                     shrinkTextures(bear, this.application.quality);
                     if (tier !== 'high')
                         trimShadowCasters(bear, tier === 'low' ? 260 : 160);
@@ -148,15 +147,17 @@ export default class World {
         // Draw calls: merge each group's unnamed static pieces that share
         // a material (Utils/StaticBatch.ts). After everything that reads
         // the original pieces (Begu's floor plan, click targets) is built.
-        for (const name of ['Travel suitcase', 'Dune sofa']) {
-            const whole = this.scene.getObjectByName(name);
-            if (whole) mergeModel(whole, whole);
-        }
+        const suitcase = this.scene.getObjectByName('Travel suitcase');
+        if (suitcase) mergeModel(suitcase, suitcase);
         this.batching = batchStatic(this.scene);
+        // And the furniture that stands still, a quarter of the room at a
+        // time. The light's export (scripts) reads the pieces whole.
+        batchRoom(
+            this.scene,
+            { x: 2500, z: 6500 },
+            !(window as { __app?: unknown }).__app,
+        );
         const quality = this.application.quality;
-        // The starting tier's materials, set once: a low tier trades the
-        // clearcoat and sheen shading for plain PBR.
-        if (quality.tier === 'low') simplifyMaterials(this.scene);
         // Shadow pass: small pieces cast shadows nobody can see at
         // phone sizes.
         if (quality.tier !== 'high')
@@ -206,7 +207,7 @@ export default class World {
     /**
      * Has anything under the key light moved since the last shadow pass?
      * `dynamic` asks about Begu and the ball; otherwise the room's own
-     * moving parts (curtains, the MacBook lid, the gold record going up).
+     * moving parts (the blind, the MacBook lid, the gold record going up).
      */
     shadowsChanged(dynamic: boolean) {
         const round = (v: number, step: number) => Math.round(v / step);
@@ -257,41 +258,6 @@ export default class World {
                 Math.min(this.application.time.delta, 100) / 1000,
             );
     }
-}
-
-/**
- * Low tier: clearcoat, sheen and the other physical-material extras cost
- * extra shader work on every pixel they cover; plain PBR looks nearly the
- * same at phone sizes.
- */
-function simplifyMaterials(root: THREE.Object3D) {
-    const swapped = new Map<THREE.Material, THREE.Material>();
-    const simpler = (material: THREE.Material) => {
-        if (
-            !(material as { isMeshPhysicalMaterial?: boolean })
-                .isMeshPhysicalMaterial
-        )
-            return material;
-        let standard = swapped.get(material);
-        if (!standard) {
-            const copy = new THREE.MeshStandardMaterial();
-            THREE.MeshStandardMaterial.prototype.copy.call(copy, material);
-            copy.userData = { ...material.userData };
-            // `copy` leaves these behind; the rugs' traced light is in them.
-            copy.onBeforeCompile = material.onBeforeCompile;
-            copy.customProgramCacheKey = material.customProgramCacheKey;
-            standard = copy;
-            swapped.set(material, standard);
-        }
-        return standard;
-    };
-    root.traverse((part) => {
-        const mesh = part as THREE.Mesh;
-        if (!mesh.isMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) return;
-        mesh.material = Array.isArray(mesh.material)
-            ? mesh.material.map(simpler)
-            : simpler(mesh.material);
-    });
 }
 
 /**

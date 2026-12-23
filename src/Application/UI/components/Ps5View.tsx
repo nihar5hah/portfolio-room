@@ -780,7 +780,7 @@ export default function Ps5View() {
                 <span className="ps5-logo">PS5</span>
                 <span className="ps5-time">{time}</span>
                 <button className="ps5-close" onClick={close}>
-                    Close
+                    Back to the room
                 </button>
             </header>
             {screen === 'home' ? (
@@ -794,7 +794,8 @@ export default function Ps5View() {
                         <div className="ps5-tile-info">
                             <h2>Penalty Shootout</h2>
                             <p>
-                                Five kicks. Best {best}/{SHOTS}
+                                Five kicks.
+                                {best > 0 && ` Your best is ${best}/${SHOTS}.`}
                             </p>
                             <button
                                 ref={start}
@@ -906,7 +907,11 @@ export default function Ps5View() {
                     </div>
                     <p className="ps5-hint">
                         {phase === 'aim'
-                            ? `Kick ${shots.length + 1} of ${SHOTS} · aim, then click or press Space`
+                            ? `Kick ${shots.length + 1} of ${SHOTS} · ${
+                                  window.matchMedia('(pointer: coarse)').matches
+                                      ? 'drag to aim, let go to shoot'
+                                      : 'aim with the mouse or arrow keys, then click or press Space'
+                              }`
                             : '\u00a0'}
                     </p>
                 </main>

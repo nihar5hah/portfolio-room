@@ -1,7 +1,9 @@
-"""Slumped six-panel seats, a folded knit and the bedside reading pile."""
+"""Slumped six-panel seats, a folded knit, the reading pile, and the tables
+beside them."""
 from math import cos, pi, sin, tau
 
 import bmesh
+from mathutils import Vector
 
 
 def bag(kit, name, fabric, w, d, h, lean):
@@ -69,37 +71,54 @@ def bag(kit, name, fabric, w, d, h, lean):
     return a.finish()
 
 
+def side_table(kit):
+    """Oak, four square legs drawn in toward the foot, a slatted shelf below."""
+    a = kit.Asset("Lounge side table")
+    w, d, h, t = 0.55, 0.45, 0.55, 0.022
+    a.planks(a.box((w, d, t), (0, 0, h - t / 2), "oak", 0.003, 3, edge=0.005), 4)
+    lx, ly, s = w / 2 - 0.045, d / 2 - 0.045, 0.034
+    for x in (-1, 1):
+        for y in (-1, 1):
+            leg = a.box((s, s, h - t), (x * lx, y * ly, (h - t) / 2), "oak", 0.003, grain="z", edge=0.004)
+            for v in leg.data.vertices:
+                k = max(0, 1 - v.co.z / 0.42)
+                v.co.x -= (v.co.x - x * (lx + s / 2)) * 0.34 * k
+                v.co.y -= (v.co.y - y * (ly + s / 2)) * 0.34 * k
+        a.box((0.018, 2 * ly - s + 0.008, 0.05), (x * lx, 0, h - t - 0.025), "oak", 0.002, grain="y", edge=0.002)
+        a.box((0.018, 2 * ly - s * 0.8, 0.026), (x * lx, 0, 0.145), "oak", 0.002, grain="y", edge=0.002)
+    for y in (-1, 1):
+        a.box((2 * lx - s + 0.008, 0.018, 0.05), (0, y * ly, h - t - 0.025), "oak", 0.002, edge=0.003)
+    # The slats lie in a rebate on the two low rails.
+    for i in range(6):
+        a.box((2 * lx + 0.004, 0.046, 0.012), (0, (i - 2.5) * 0.057, 0.162), "oak", 0.002, edge=0.002)
+    return a.finish()
+
+
+def drum(kit):
+    """Coopered walnut: twenty staves round, a turned top let in between them."""
+    a = kit.Asset("Drum table")
+    r, h, staves = 0.2, 0.45, 20
+    step = tau/staves
+    profile = [(0.186, 0.0), (0.1885, 0.0025), (0.2, 0.09), (0.2015, 0.225), (0.2, 0.36), (0.1935, 0.446), (0.1915, 0.449), (0.188, 0.45), (0.181, 0.45), (0.18, 0.448), (0.18, 0.434)]
+    for k in range(staves):
+        def stave(u, v, k=k):
+            out, up = profile[round(v*(len(profile)-1))]
+            # Flat in the middle, a small V where it meets the next.
+            across, dip = ((-.5, .0016), (-.46, 0), (0, -.0009), (.46, 0), (.5, .0016))[round(u*4)]
+            t = (k+across)*step
+            return (out-dip)*cos(t), (out-dip)*sin(t), up
+        part = a.sheet(stave, 4, len(profile)-1, "walnut", (step*r, .5))
+        for spot in part.data.uv_layers["grain"].data:
+            spot.uv = (spot.uv[1], spot.uv[0])
+        part.data.set_sharp_from_angle(angle=.6)
+    a.planks(a.sawn(a.lathe([(0, h-.022), (.1805, h-.022), (.1805, h-.0075), (.179, h-.006), (0, h-.006)], (0, 0, 0), "walnut_oiled", 60, smooth=30)), 3)
+    a.cylinder(.17, .012, (0, 0, .006), "matte_black", .001, steps=40)
+    return a.finish()
+
+
 def build(kit):
     blue = bag(kit,"Blue bean bag","canvas_blue",1.05,1.10,.80,.16)
     red = bag(kit,"Burgundy bean bag","canvas_burgundy",.96,1.02,.74,-.23)
-    throw = kit.Asset("Folded throw")
-    # Continuous S section, with a soft piping-sized radius at each turn.
-    def knit(u,v):
-        x = (u-.5)*.38
-        if v < .3:
-            y,z = -.155+.29*v/.3,.014
-        elif v < .35:
-            t = pi*(v-.3)/.05
-            y,z = .135+.016*sin(t),.03-.016*cos(t)
-        elif v < .65:
-            y,z = .135-.27*(v-.35)/.3,.046
-        elif v < .7:
-            t = pi*(v-.65)/.05
-            y,z = -.135-.016*sin(t),.062-.016*cos(t)
-        else:
-            y,z = -.135+.287*(v-.7)/.3,.078
-        return x+.004*sin(10*v),y+.004*sin(11*u+v),z+.003*sin(15*u+v)*v
-    fold = throw.sheet(knit,14,40,"wool_grey",(.38,.96))
-    before = len(fold.data.polygons)
-    fill = fold.modifiers.new("loft","SOLIDIFY")
-    fill.thickness, fill.offset = .031, 0
-    kit.apply(fold)
-    kit.split(fold, before)
-    for axis, span in enumerate((.38,.32,.09)):
-        verts = fold.data.vertices
-        lo, hi = min(v.co[axis] for v in verts), max(v.co[axis] for v in verts)
-        for v in verts:
-            v.co[axis] = span*((v.co[axis]-lo)/(hi-lo) - (.5 if axis<2 else 0))
     stack = kit.Asset("Book stack")
     z = 0
     for i,(mat,turn) in enumerate([("linen_navy",.08),("linen_sand",-.14),
@@ -113,4 +132,4 @@ def build(kit):
         r = w/2-.002
         stack.box((.004,d,t),(x-r*cos(turn),y-r*sin(turn),z+t/2),mat,.0018,rot=rot)
         z += t
-    return [blue,red,throw.finish(),stack.finish()]
+    return [blue,red,stack.finish(),side_table(kit),drum(kit)]

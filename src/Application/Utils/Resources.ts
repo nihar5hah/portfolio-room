@@ -134,13 +134,20 @@ export default class Resources extends EventEmitter {
                     },
                 );
             } else if (source.type === 'texture') {
-                const low = this.application?.quality?.tier === 'low';
+                const { tier, device } = this.application?.quality ?? {};
+                const low = tier === 'low';
+                // Phones too: they have neither the pixels nor the memory.
+                const half =
+                    source.half &&
+                    (low || (!!device?.touch && device.screen < 700));
                 this.request(
                     this.loaders.textureLoader,
                     source,
                     source.small && low
                         ? source.path.replace('.webp', '-512.webp')
-                        : source.path,
+                        : half
+                          ? source.path.replace('.webp', '-half.webp')
+                          : source.path,
                     (file) => {
                         file.encoding = THREE.sRGBEncoding;
                         this.sourceLoaded(source, file);

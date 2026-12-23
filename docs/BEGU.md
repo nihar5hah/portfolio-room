@@ -61,7 +61,7 @@ as he moves (high and medium quality).
 
 `NavGrid.ts` is a 150-unit floor plan read from the furnished room when he is
 created: anything between the boards and his head height is blocked, padded
-by half his body width; large organic shapes (bean bags, the ottoman, cloth)
+by half his body width; large organic shapes (bean bags, the pouf, cloth)
 block their real footprint rather than their bounding box; low clutter
 (shoes, a mug, books) only gets a small margin; the pit is fenced off; rugs
 and his bed are surfaces he steps up onto. Paths are A\* over 8-connected

@@ -252,6 +252,7 @@ body {
             .room-controls button:not(.enter-computer),
             .room-shortcuts button:focus-visible,
             .full-size-link,
+            .album-controls button,
             #begu-label,
             #laptop-label,
             #object-label
@@ -275,23 +276,23 @@ body {
     color: #f5f5f7;
     font-family: var(--sys);
 }
-.room-interface header,
-.room-interface footer {
+.room-interface > header,
+.room-interface > footer {
     position: relative;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    z-index: 8; /* over the floating labels */
 }
 .room-name {
     pointer-events: auto;
     text-decoration: none;
-    font: 600 17px var(--sys);
+    font: 600 15px var(--sys);
     letter-spacing: -0.3px;
     color: #f5f5f7;
-    /* Holds the name against a daylit wall; unseen on a dark one. */
-    text-shadow:
-        0 0 2px rgba(0, 0, 0, 0.6),
-        0 1px 8px rgba(0, 0, 0, 0.6);
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(20, 22, 28, 0.72);
 }
 .room-shortcuts {
     position: absolute;
@@ -333,7 +334,7 @@ body {
 .look-hint {
     margin: 0;
     padding: 6px 12px;
-    border-radius: 999px;
+    border-radius: 14px;
     background: rgba(20, 22, 28, 0.72);
     font: 12px var(--sys);
     color: rgba(245, 245, 247, 0.85);
@@ -361,10 +362,6 @@ body {
 }
 .room-controls .enter-computer:hover {
     background: #0066cc;
-}
-.room-controls button[aria-pressed='true']:not(.enter-computer) {
-    background: rgba(255, 255, 255, 0.85);
-    color: #1d1d1f;
 }
 .room-interface[data-inside='true'] .room-caption,
 .room-interface[data-inside='true'] .room-name {
@@ -420,7 +417,7 @@ body {
     .room-caption {
         display: none;
     }
-    .room-interface footer {
+    .room-interface > footer {
         justify-content: center;
     }
     .look-hint {
@@ -433,14 +430,10 @@ body {
         flex-wrap: wrap;
         justify-content: center;
     }
-    .room-controls button {
-        padding: 8px 12px;
-        font-size: 12px;
-    }
 }
 .album-controls {
     display: flex;
-    gap: 4px;
+    gap: 8px;
     pointer-events: auto;
     max-width: 320px;
 }
@@ -450,10 +443,11 @@ body {
     gap: 10px;
     min-width: 44px;
     min-height: 44px;
-    border: 1px solid #ffffff30;
+    border: 1px solid rgba(255, 255, 255, 0.22);
     border-radius: 12px;
-    padding: 7px 12px;
-    background: #1c1c20dd;
+    padding: 6px 12px;
+    background: var(--pill);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
     color: #f5f5f7;
     text-align: left;
     font: 500 12px var(--sys);
@@ -505,15 +499,15 @@ body {
 }
 .album-controls small {
     display: block;
-    margin-top: 3px;
-    font: 10px var(--sys);
-    color: #b9cde1;
+    margin-top: 2px;
+    font: 11px var(--sys);
+    color: rgba(245, 245, 247, 0.85);
 }
-.room-interface footer {
+.room-interface > footer {
     gap: 16px;
 }
 @media (max-width: 650px) {
-    .room-interface footer {
+    .room-interface > footer {
         flex-direction: column;
         gap: 10px;
     }
@@ -547,26 +541,39 @@ body {
 }
 .records-found {
     margin-left: auto;
-    margin-right: 10px;
+    padding: 7px 12px; /* as tall as the name */
     font-weight: 500;
 }
 
-/* Touch: dragging the room already looks around, so the toggle is redundant. */
+/* Touch: dragging the room already looks around, so the toggle only shows
+   after the Mac has turned that off. */
 @media (pointer: coarse) {
-    .room-controls .look-around {
+    .room-controls .look-around[data-on='true'] {
         display: none;
+    }
+    .room-controls button,
+    .full-size-link,
+    .tv-close {
+        min-height: 44px;
+    }
+    /* The labels stay small over the room; the finger's target does not. */
+    #begu-label::after,
+    #laptop-label::after {
+        content: '';
+        position: absolute;
+        inset: -7px 0;
+    }
+    .full-size-link {
+        display: inline-flex;
+        align-items: center;
     }
     #object-label {
         transform: translate(-50%, calc(-100% - 18px));
     }
 }
 @media (max-width: 650px) {
-    .room-interface header {
+    .room-interface > header {
         gap: 8px;
-    }
-    .records-found {
-        font-size: 11px;
-        margin-right: 0;
     }
     .album-controls button {
         max-width: 100%;
@@ -586,12 +593,13 @@ body {
     text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6);
     animation: good-night 1.2s ease both;
     pointer-events: none;
+    z-index: 9;
 }
 .good-night span {
     display: block;
     margin-top: 6px;
     font: 400 13px var(--sys);
-    color: rgba(245, 245, 247, 0.6);
+    color: rgba(245, 245, 247, 0.85);
 }
 @keyframes good-night {
     from {
@@ -626,7 +634,7 @@ body {
     }
 }
 .tv-screen {
-    width: min(100%, calc((100vh - 140px) * 16 / 9));
+    width: min(100%, calc((100dvh - 140px) * 16 / 9));
     aspect-ratio: 16 / 9;
     border-radius: 14px;
     overflow: hidden;
@@ -655,6 +663,37 @@ body {
     border: 1px solid rgba(255, 255, 255, 0.22);
     background: rgba(28, 28, 32, 0.7);
     cursor: pointer;
+}
+/* Phones: the board stays large enough to read and scrolls. */
+@media (max-width: 700px), (max-height: 500px) {
+    .tv-view {
+        gap: 10px;
+        padding: 12px;
+    }
+    .tv-screen {
+        width: 100%;
+        max-width: 720px;
+        aspect-ratio: auto;
+        max-height: calc(100dvh - 110px);
+        overflow: auto;
+        border-radius: 10px;
+        box-shadow: 0 0 0 4px #0d0f14;
+    }
+    .tv-screen canvas {
+        width: 720px;
+        height: 405px;
+    }
+    .tv-screen iframe {
+        height: auto;
+        aspect-ratio: 16 / 9;
+    }
+}
+/* Upright: the second half of the table peeks in, so it invites a swipe. */
+@media (max-width: 420px) {
+    .tv-screen canvas {
+        width: 660px;
+        height: 371px;
+    }
 }
 
 /*
@@ -769,6 +808,7 @@ body {
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
     animation: good-night 0.8s ease both;
     pointer-events: none;
+    z-index: 9;
 }
 .records-reward span {
     display: block;

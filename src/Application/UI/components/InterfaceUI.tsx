@@ -55,6 +55,7 @@ export default function InterfaceUI() {
         return () => off.forEach((f) => f());
     }, []);
     if (!visible) return null;
+    const touch = window.matchMedia('(pointer: coarse)').matches;
     function enter(event: React.MouseEvent) {
         followFocus(event);
         const camera = new Application().camera;
@@ -108,7 +109,10 @@ export default function InterfaceUI() {
             )}
             {asleep && (
                 <p className="good-night" role="status">
-                    Good night. <span>Tap the bed to wake the room.</span>
+                    Good night.{' '}
+                    <span>
+                        {touch ? 'Tap' : 'Click'} the bed to wake the room.
+                    </span>
                 </p>
             )}
             <header>
@@ -171,13 +175,13 @@ export default function InterfaceUI() {
                                 {album.title}
                                 <small>
                                     {album.error
-                                        ? 'Playback unavailable · retry'
+                                        ? 'Can’t play this · try again'
                                         : `${ALBUMS[album.album]} · Shuffle`}
                                 </small>
                             </span>
                         </button>
                         <button
-                            aria-label="Next album track"
+                            aria-label="Next song"
                             onClick={() =>
                                 new Application().world.audioManager.album.next()
                             }
@@ -192,8 +196,8 @@ export default function InterfaceUI() {
                 )}
                 {hint && (
                     <p className="look-hint" role="status">
-                        {window.matchMedia('(pointer: coarse)').matches
-                            ? 'Drag to look · two fingers to move and zoom · double-tap to go there'
+                        {touch
+                            ? 'Drag to look · pinch to zoom · double-tap to go there'
                             : 'Drag to look · right-drag or arrow keys to move · scroll to zoom · double-click to go there'}
                     </p>
                 )}
@@ -203,20 +207,19 @@ export default function InterfaceUI() {
                             bus.dispatch('muteToggle', !mute);
                             setMute(!mute);
                         }}
-                        aria-pressed={!mute}
                     >
-                        {mute ? 'Sound off' : 'Sound on'}
+                        {mute ? 'Unmute' : 'Mute'}
                     </button>
                     <button
                         className="look-around"
+                        data-on={free}
                         onClick={() => {
                             bus.dispatch('freeCamToggle', !free);
                             setFree(!free);
                             setInside(false);
                         }}
-                        aria-pressed={free}
                     >
-                        {free ? 'Reset camera' : 'Look around'}
+                        {free ? 'Reset view' : 'Look around'}
                     </button>
                     <button
                         className="enter-computer"

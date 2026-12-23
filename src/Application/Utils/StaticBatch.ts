@@ -139,6 +139,83 @@ export function mergeModel(
     return { before, after };
 }
 
+/** Where pieces go that a batch draws for them: rays look there, cameras not. */
+export const STILL = 1;
+
+/**
+ * Furniture that never moves (`userData.still`), across the whole room: what
+ * shares a material in the same quarter of it is drawn at once. The pieces
+ * stay where they are for clicks, sight lines and names, on a layer no camera
+ * draws. `spare`: let go of what only drawing needed.
+ */
+export function batchRoom(
+    root: THREE.Object3D,
+    middle: { x: number; z: number },
+    spare = true,
+) {
+    root.updateMatrixWorld(true);
+    const groups = new Map<string, THREE.Mesh[]>();
+    const centre = new THREE.Vector3();
+    const visit = (object: THREE.Object3D, inherited: boolean) => {
+        if (!object.visible) return;
+        const still: boolean = object.userData.still ?? inherited;
+        const mesh = object as THREE.Mesh;
+        if (
+            still &&
+            mesh.isMesh &&
+            eligible(mesh, true) &&
+            mesh.matrixWorld.determinant() > 0
+        ) {
+            const { geometry } = mesh;
+            if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+            centre
+                .copy(geometry.boundingSphere!.center)
+                .applyMatrix4(mesh.matrixWorld);
+            const key = `${centre.x > middle.x}|${centre.z > middle.z}|${keyOf(mesh)}`;
+            const list = groups.get(key);
+            if (list) list.push(mesh);
+            else groups.set(key, [mesh]);
+        }
+        for (const child of object.children) visit(child, still);
+    };
+    visit(root, false);
+    let saved = 0;
+    for (const meshes of groups.values()) {
+        if (meshes.length < 2) continue;
+        const parts = meshes.map((mesh) => {
+            const part = mesh.geometry.clone();
+            part.clearGroups();
+            return part.applyMatrix4(mesh.matrixWorld);
+        });
+        const geometry = mergeBufferGeometries(parts, false);
+        parts.forEach((part) => part.dispose());
+        if (!geometry) continue;
+        geometry.computeBoundingSphere();
+        const [first] = meshes;
+        const batch = new THREE.Mesh(geometry, first.material);
+        batch.castShadow = first.castShadow;
+        batch.receiveShadow = first.receiveShadow;
+        batch.renderOrder = first.renderOrder;
+        batch.userData.whole = true;
+        batch.matrixAutoUpdate = false;
+        batch.raycast = () => undefined;
+        root.add(batch);
+        for (const mesh of meshes) {
+            mesh.layers.set(STILL);
+            if (!spare) continue;
+            const { index, attributes, boundingBox, boundingSphere } =
+                mesh.geometry;
+            mesh.geometry = new THREE.BufferGeometry();
+            mesh.geometry.index = index;
+            mesh.geometry.setAttribute('position', attributes.position);
+            mesh.geometry.boundingBox = boundingBox;
+            mesh.geometry.boundingSphere = boundingSphere;
+        }
+        saved += meshes.length - 1;
+    }
+    return saved;
+}
+
 function eligible(mesh: THREE.Mesh, named = false, transparent = false) {
     if (!mesh.isMesh || (!named && mesh.name !== '') || mesh.children.length)
         return false;

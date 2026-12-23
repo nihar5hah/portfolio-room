@@ -11,6 +11,7 @@ import {
     layPages,
     squareMetres,
 } from './LightLayout';
+import { DOOR, RAIL, WINDOW } from './Layout';
 import whites from './light-whites.json';
 
 /**
@@ -28,7 +29,7 @@ import whites from './light-whites.json';
  * traced again; `tests/baked-light.test.mjs` notices.
  */
 export const TILES = [
-    'ceiling',
+    'screen',
     'floorLamp',
     'deskLamp',
     'picture',
@@ -63,7 +64,27 @@ const RECTS = {
 /** The shell in room units: x, height (floor to ceiling), z. */
 const SHELL = { x: [-18000, 18000], y: [-3015, 10885], z: [-6500, 18500] };
 
+/**
+ * What the shell is painted, near enough (linear, blended from the scans),
+ * for its picture in the reflections: Environment.ts has the real paint.
+ */
+const PAINT = {
+    below: [0.024, 0.026, 0.032],
+    above: [0.014, 0.014, 0.018],
+    ceiling: [0.019, 0.02, 0.024],
+    floor: [0.055, 0.024, 0.011],
+    door: [0.05, 0.028, 0.017],
+};
+
+/** Spans along the wall and up it. */
+const around = (z: number, width: number, y: number, height: number) => ({
+    z: [z - width / 2, z + width / 2],
+    y: [y, y + height],
+});
+
 const f = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : v.toFixed(6));
+const vec = (values: readonly number[]) =>
+    `vec${values.length}(${values.map(f).join(', ')})`;
 const rect = (name: keyof typeof RECTS) => {
     const [x, y, w, h] = RECTS[name];
     // Half a pixel in, so filtering never reaches a neighbouring surface.
@@ -79,10 +100,13 @@ const rect = (name: keyof typeof RECTS) => {
 
 /** Things bright enough to show in the floor's varnish. */
 const REFLECTIONS = /* glsl */ `
-    // A lit rectangle seen in the floor, softer the further it is.
-    float bakedPane(vec2 hit, vec2 centre, vec2 size, float blur) {
+    // A lit rectangle seen in the floor, softer the further it is, and
+    // drawn out towards whoever looks: gloss smears more along the view.
+    float bakedPane(vec2 hit, vec2 centre, vec2 size, vec2 blur) {
         vec2 d = abs(hit - centre) - size;
-        vec2 edge = 1.0 - smoothstep(vec2(-blur), vec2(blur), d);
+        // As a bar thinner than its blur fades, it does not grow.
+        vec2 edge = 1.0 - smoothstep(-blur, blur, d);
+        edge *= min(vec2(1.0), size / blur);
         return edge.x * edge.y;
     }
     vec3 bakedReflections(vec3 p, vec3 ray) {
@@ -90,14 +114,20 @@ const REFLECTIONS = /* glsl */ `
         if (ray.x < -0.02) {
             float t = (-18000.0 - p.x) / ray.x;
             vec3 hit = p + ray * t;
-            sum += bakedWindow * bakedPane(hit.zy, vec2(6200.0, 2900.0), vec2(3250.0, 2550.0), 220.0 + t * 0.10);
+            vec2 blur = vec2(110.0 + t * 0.045, 200.0 + t * 0.15);
+            vec2 middle = ${vec([WINDOW.z, WINDOW.y])};
+            vec2 size = ${vec([WINDOW.w / 2 - 480, WINDOW.h / 2 - 180])};
+            // The drapes take the ends. Three casements, two mullions.
+            vec2 bar = vec2(abs(hit.z - middle.x), hit.y);
+            sum += bakedWindow * bakedPane(hit.zy, middle, size, blur)
+                * (1.0 - 0.9 * bakedPane(bar, vec2(${f(WINDOW.w / 6)}, middle.y), vec2(190.0, size.y), blur));
         }
         if (ray.z > 0.02) {
             float t = (18280.0 - p.z) / ray.z;
             vec3 hit = p + ray * t;
             // The media console stands in front of the lower rays.
             float over = p.y + ray.y * (16225.0 - p.z) / ray.z;
-            sum += bakedScreen * bakedPane(hit.xy, vec2(0.0, 1400.0), vec2(3950.0, 2230.0), 220.0 + t * 0.10)
+            sum += bakedScreen * bakedPane(hit.xy, vec2(0.0, 1400.0), vec2(3950.0, 2230.0), vec2(140.0 + t * 0.045, 220.0 + t * 0.15))
                 * smoothstep(-1900.0, -900.0, over);
         }
         return sum;
@@ -174,10 +204,11 @@ const TRIM = /* glsl */ `
  * the highlight sits, is worked out here from the lamp itself.
  */
 const SHINING = (
-    ['floorLamp', 'deskLamp', 'ceiling', 'picture', 'bedside'] as const
+    ['floorLamp', 'deskLamp', 'picture', 'bedside'] as const
 ).flatMap((tile) =>
     LAMPS[tile]
-        .filter(({ kind }) => kind !== 'shade')
+        // Not the shade itself, nor a line of light hidden from view.
+        .filter(({ kind }) => kind === 'bulb' || tile === 'picture')
         .map(({ at, size, watts }) => ({
             tile: tile as BakedTile,
             lamp: {
@@ -192,21 +223,67 @@ const GLINTS = /* glsl */ `
     {
         vec3 bakedGrey = vec3(0.3, 0.6, 0.1);
         float bakedHere = dot(baked.rgb, bakedGrey);
+        // How many times brighter a highlight's middle is, over what shows.
+        float bakedKeen = mix(0.04, 1.0, metalnessFactor) / (0.01 * pow(material.roughness, 4.0) + 1e-6);
         for (int i = 0; i < ${SHINING.length}; i++) {
             vec3 way = bakedLamps[i].xyz - vBakedAt;
             float far = length(way);
             way /= far;
             vec3 arrives = bakedLampLight[i] * saturate(dot(bakedUp, way)) / (far * far);
-            // Off, or behind the surface: nothing below would add to it.
-            if (max(arrives.r, max(arrives.g, arrives.b)) <= 0.0) continue;
+            // Off, behind the surface, or too far for its highlight to show in
+            // the light that is there: nothing below would add to it.
+            if (dot(arrives, bakedGrey) * bakedKeen <= bakedHere) continue;
             // In its shadow the map is darker than the lamp alone would make it.
             float seen = smoothstep(0.2, 0.75, bakedHere / (dot(arrives, bakedGrey) + 0.0002));
             // A lamp is not a point: near it, the highlight has its size.
             float soft = min(1.0, material.roughness + bakedLamps[i].w / (far * 3.0));
-            reflectedLight.directSpecular += arrives * PI * 0.35 * seen
+            // Metal has nothing but its highlights to show for itself.
+            reflectedLight.directSpecular += arrives * PI * mix(0.35, 0.9, metalnessFactor) * seen
                 * BRDF_GGX(transformDirection(way, viewMatrix), geometry.viewDir, geometry.normal, material.specularColor, material.specularF90, soft);
         }
     }`;
+
+/**
+ * The floor's scan: nine boards across, each cut once, this far up the
+ * picture. Every board of the room gets a tone of its own, or the same 1.7 m
+ * would show thirty times over.
+ */
+const JOINTS = [
+    0.0864, 0.2944, 0.6294, 0.084, 0.3071, 0.6274, 0.8647, 0.0347, 0.6055,
+];
+/** How bright its grain is on average (linear green), and how matt. */
+const BOARDS = { grain: 0.237, roughness: 0.47 };
+const PLANKS = /* glsl */ `
+    {
+        const float joints[9] = float[9](${JOINTS.map(f).join(', ')});
+        float board = floor(vUv.x * 9.0);
+        float plank = floor(vUv.y - joints[int(mod(board, 9.0))]);
+        vec2 own = fract(sin(board * vec2(12.9898, 39.3461) + plank * vec2(78.233, 11.1351)) * 43758.5453);
+        diffuseColor.rgb *= (0.87 + 0.24 * own.x) * (1.0 + (own.y - 0.5) * vec3(0.07, 0.0, -0.09));
+    }`;
+/** Limewash: soft clouds in the paint, 3.4 m to a repeat (one read). */
+const CLOUDS = /* glsl */ `
+    {
+        // Along whichever wall this is; the ceiling lies in x and z.
+        vec2 spot = vec2(vBakedAt.x + vBakedAt.z, vBakedAt.y > ${f(SHELL.y[1] - 5)} ? vBakedAt.x : vBakedAt.y);
+        float cloud = texture2D(bakedClouds, spot / ${f(3.4 * 3300)}).r / 0.752;
+        diffuseColor.rgb *= cloud;
+        // Thicker lime is chalkier.
+        bakedChalk = 0.4 + 0.6 * cloud;
+    }`;
+
+/**
+ * three.js's reflections, but only where they show: matt things (most of the
+ * room: cloth, walls, ceiling) give back the light around them instead.
+ */
+const mirrored = THREE.ShaderChunk.lights_fragment_maps
+    .replace('iblIrradiance += getIBLIrradiance( geometry.normal );', '')
+    .replace(
+        'radiance += getIBLRadiance( geometry.viewDir, geometry.normal, material.roughness );',
+        `float bakedMatt = smoothstep(0.78, 0.9, material.roughness);
+        radiance = baked.rgb;
+        if (bakedMatt < 1.0) radiance = mix(getIBLRadiance(geometry.viewDir, geometry.normal, material.roughness), radiance, bakedMatt);`,
+    );
 
 /** Lights three.js would loop over: none of them reach a traced surface. */
 const unlit = (chunk: string) =>
@@ -229,9 +306,23 @@ export default class BakedLight {
             ),
         },
         bakedLampLight: { value: SHINING.map(() => new THREE.Color(0)) },
+        bakedClouds: { value: null as THREE.Texture | null },
     };
     /** Every lamp, for the tracer. */
     readonly lamps = LAMPS;
+    /** And where its walls open and change colour. */
+    readonly shell = {
+        openings: {
+            window: around(
+                WINDOW.z,
+                WINDOW.w,
+                WINDOW.y - WINDOW.h / 2,
+                WINDOW.h,
+            ),
+            door: around(DOOR.z, DOOR.w, SHELL.y[0], DOOR.top - SHELL.y[0]),
+        },
+        rail: RAIL,
+    };
     /** What to send to the GPU ahead of time. */
     readonly pictures: THREE.Texture[];
     /** One line per piece: what stood where when the light was traced. */
@@ -286,7 +377,9 @@ export default class BakedLight {
         for (const sheet of ['room', 'things'] as const) {
             const atlas = pictures[sheet];
             const { width, height, columns, rows } = SHEETS[sheet];
-            atlas.format = THREE.RedFormat;
+            // The room's square roots have 16 bits, in red and green: 8 leave
+            // steps on a smooth wall. Cloth and grain hide them.
+            atlas.format = sheet === 'room' ? THREE.RGFormat : THREE.RedFormat;
             atlas.encoding = THREE.LinearEncoding;
             atlas.flipY = false;
             atlas.generateMipmaps = false;
@@ -315,7 +408,7 @@ export default class BakedLight {
                             at = position.xy * 0.5 + 0.5;
                             gl_Position = vec4(position.xy, 0.0, 1.0);
                         }`,
-                    // Tiles hold square roots: 8 bits, spent in the shadows.
+                    // Tiles hold square roots: bits spent in the shadows.
                     // The last is how open each spot is: kept as alpha.
                     fragmentShader: /* glsl */ `
                         uniform sampler2D atlas;
@@ -328,7 +421,11 @@ export default class BakedLight {
                                 // A light that is off needs no reading.
                                 if (i < ${TILES.length - 1} && tints[i] == vec3(0.0)) continue;
                                 vec2 tile = vec2(float(i % ${columns}), float(i / ${columns}));
-                                v = texture2D(atlas, (tile + at) / vec2(${f(columns)}, ${f(rows)})).r;
+                                v = ${
+                                    sheet === 'room'
+                                        ? `dot(texture2D(atlas, (tile + at) / vec2(${f(columns)}, ${f(rows)})).rg, vec2(256.0, 1.0) / 257.0)`
+                                        : `texture2D(atlas, (tile + at) / vec2(${f(columns)}, ${f(rows)})).r`
+                                };
                                 v *= v;
                                 sum += tints[i] * v;
                             }
@@ -385,6 +482,15 @@ export default class BakedLight {
     }
     private upload: ((renderer: THREE.WebGLRenderer) => void) | undefined;
     private uploaded = false;
+
+    /** The limewash on the walls (scripts/assets/textures.py). */
+    clouds(texture: THREE.Texture) {
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.encoding = THREE.sRGBEncoding;
+        texture.anisotropy = 4;
+        this.pictures.push(texture);
+        this.uniforms.bakedClouds.value = texture;
+    }
 
     /** One light's colour and strength; the maps are redone at `render`. */
     set(tile: BakedTile, color: THREE.Color, strength: number) {
@@ -462,13 +568,18 @@ export default class BakedLight {
                     float across = (at.x - ${f(x0)}) / ${f(x1 - x0)};
                     float along = (at.z - ${f(z0)}) / ${f(z1 - z0)};
                     float down = 1.0 - (at.y - ${f(y0)}) / ${f(y1 - y0)};
-                    vec4 area; vec2 st; vec3 paint = vec3(0.05, 0.053, 0.062);
-                    if (facing.y < -0.5) { area = ${rect('floor')}; st = vec2(across, along); paint = vec3(0.12, 0.07, 0.04); }
-                    else if (facing.y > 0.5) { area = ${rect('ceiling')}; st = vec2(across, along); paint = vec3(0.19, 0.18, 0.165); }
+                    vec4 area; vec2 st;
+                    vec3 paint = at.y < ${f(RAIL)} ? ${vec(PAINT.below)} : ${vec(PAINT.above)};
+                    if (facing.y < -0.5) { area = ${rect('floor')}; st = vec2(across, along); paint = ${vec(PAINT.floor)}; }
+                    else if (facing.y > 0.5) { area = ${rect('ceiling')}; st = vec2(across, along); paint = ${vec(PAINT.ceiling)}; }
                     else if (facing.z < -0.5) { area = ${rect('back')}; st = vec2(across, down); }
                     else if (facing.z > 0.5) { area = ${rect('front')}; st = vec2(across, down); }
                     else if (facing.x < -0.5) { area = ${rect('left')}; st = vec2(along, down); }
-                    else { area = ${rect('right')}; st = vec2(along, down); }
+                    else {
+                        area = ${rect('right')}; st = vec2(along, down);
+                        // The doorway has the light of the wall around it.
+                        if (abs(at.z - ${f(DOOR.z)}) < ${f(DOOR.w / 2)} && at.y < ${f(DOOR.top)}) paint = ${vec(PAINT.door)};
+                    }
                     gl_FragColor = vec4(texture2D(bakedRoom, area.xy + clamp(st, 0.0, 1.0) * area.zw).rgb * paint, 1.0);
                 }`,
         });
@@ -478,7 +589,9 @@ export default class BakedLight {
      * Light everything under `root`. Pieces marked `userData.page` get a
      * page of the light map; meshes marked `userData.shell` lie on the floor
      * or a wall and share its light; the rest takes the light in the air
-     * around it. Run once, when the room is furnished.
+     * around it. So does whatever glows: it stands aside for the real lamp
+     * when the light is traced, and its page would be black. Run once, when
+     * the room is furnished.
      */
     furnish(root: THREE.Object3D) {
         root.updateMatrixWorld(true);
@@ -491,11 +604,13 @@ export default class BakedLight {
             const gather = (part: THREE.Object3D) => {
                 if (part !== object && part.userData.page !== undefined) return;
                 const mesh = part as THREE.Mesh;
-                if (mesh.isMesh && lightUv(mesh)) meshes.push(mesh);
+                if (mesh.isMesh && lightUv(mesh) && !glows(mesh))
+                    meshes.push(mesh);
                 part.children.forEach(gather);
             };
             gather(object);
-            if (meshes.length) pieces.push({ root: object, meshes });
+            if (meshes.length && meshes.every(fits))
+                pieces.push({ root: object, meshes });
         });
         const sized = pieces
             .map((piece) => ({
@@ -560,9 +675,12 @@ export default class BakedLight {
         // material before depth, so they would often be drawn for nothing.
         if (source === 'floor' || source === 'walls' || source === 'trim')
             mesh.renderOrder = 0.5;
-        const dress = (material: THREE.Material) => {
-            if (!(material instanceof THREE.MeshStandardMaterial))
-                return material;
+        const dress = (raw: THREE.Material) => {
+            if (!(raw instanceof THREE.MeshStandardMaterial)) return raw;
+            const material =
+                source === 'air' && !(mesh as THREE.SkinnedMesh).isSkinnedMesh
+                    ? alike(raw, mesh)
+                    : raw;
             const key = `${material.uuid}|${source}|${varnish}`;
             let lit = this.dressed.get(key);
             if (!lit) {
@@ -619,11 +737,34 @@ export default class BakedLight {
             source === 'floor' || source === 'walls' || source === 'trim';
         const relief =
             !this.plain && !!(material.normalMap || material.bumpMap);
+        const boards = varnish && !!material.map;
+        const clouds =
+            source === 'walls' &&
+            !this.plain &&
+            !!this.uniforms.bakedClouds.value;
+        if (source === 'walls' && material.normalMap)
+            material.normalScale.setScalar(1.1);
+        // Dark pores are rough, clear wood is smooth: a wood's own picture
+        // says where, so a roughness map would be a read for nothing.
+        const grain: number = material.map
+            ? boards
+                ? BOARDS.grain
+                : (material.userData.grain ?? 0)
+            : 0;
+        if (boards) material.roughness = BOARDS.roughness;
+        // A lamp seen through its shade is brightest where the bulb is, a
+        // bulb in its middle; the hall behind reeded glass is neither.
+        const glow = !material.emissive.getHex()
+            ? ''
+            : material.userData.shade
+              ? 'shade'
+              : material.name === 'bulb'
+                ? 'bulb'
+                : '';
         // Cloth and matt paint have no highlights to speak of.
         // One shader for matt and shiny alike, fewer to build: matt ones skip
-        // the glints as they run. Cloth never has any.
-        const shiny =
-            !this.plain && !(material as THREE.MeshPhysicalMaterial).sheen;
+        // the glints as they run.
+        const shiny = !this.plain;
         // Clamped here, not per corner: walls and floor run on past the room.
         const read =
             source === 'trim'
@@ -635,7 +776,10 @@ export default class BakedLight {
                     : 'bakedAir(vBakedAt + bakedFlat * 330.0, bakedUp)';
         material.onBeforeCompile = (shader, renderer) => {
             before.compile?.call(material, shader, renderer);
-            Object.assign(shader.uniforms, this.uniforms);
+            Object.assign(shader.uniforms, this.uniforms, {
+                bakedGrain: { value: grain },
+                bakedShade: { value: material.userData.shade ?? null },
+            });
             const varyings = `
                 varying vec3 vBakedAt;
                 ${source === 'air' || source === 'trim' ? '' : 'varying vec2 vBakedUv;'}
@@ -664,10 +808,41 @@ export default class BakedLight {
                     uniform vec3 bakedScreen;
                     uniform vec4 bakedLamps[${SHINING.length}];
                     uniform vec3 bakedLampLight[${SHINING.length}];
+                    ${clouds ? 'uniform sampler2D bakedClouds; float bakedChalk;' : ''}
+                    uniform float bakedGrain;
+                    ${glow === 'shade' ? 'uniform vec2 bakedShade;' : ''}
                     ${varyings}
                     ${THROUGH_AIR}
                     ${source === 'trim' ? TRIM : ''}
                     ${varnish ? REFLECTIONS : ''}`,
+                )
+                .replace(
+                    '#include <map_fragment>',
+                    `#include <map_fragment>
+                    ${boards ? PLANKS : ''}
+                    ${clouds ? CLOUDS : ''}`,
+                )
+                .replace(
+                    '#include <roughnessmap_fragment>',
+                    `#include <roughnessmap_fragment>
+                    #ifdef USE_MAP
+                    if (bakedGrain > 0.0) roughnessFactor *= clamp(1.9 - 0.9 * sampledDiffuseColor.g / bakedGrain, 0.7, 1.5);
+                    #endif
+                    ${clouds ? 'roughnessFactor *= bakedChalk;' : ''}`,
+                )
+                .replace(
+                    '#include <emissivemap_fragment>',
+                    `#include <emissivemap_fragment>
+                    ${
+                        glow
+                            ? `float bakedFacing = abs(dot(geometryNormal, normalize(vViewPosition)));
+                    totalEmissiveRadiance *= ${
+                        glow === 'shade'
+                            ? `mix(0.3, 1.25, bakedFacing * bakedFacing * exp(-pow((vBakedAt.y - bakedShade.x) / bakedShade.y, 2.0)))`
+                            : 'mix(0.5, 1.15, bakedFacing)'
+                    };`
+                            : ''
+                    }`,
                 )
                 .replace(
                     '#include <lights_fragment_begin>',
@@ -676,25 +851,40 @@ export default class BakedLight {
                     vec3 bakedFlat = inverseTransformDirection(geometryNormal, viewMatrix);
                     vec4 baked = ${read};
                     ${
+                        source === 'page'
+                            ? `// A sliver between two cushions or drawers can be too thin
+                    // for a pixel: black, unless the air lends it some light.
+                    float bakedLost = 1.0 - smoothstep(0.0, 0.06, baked.a);
+                    if (bakedLost > 0.0) baked.rgb = max(baked.rgb, 0.3 * bakedLost * bakedAir(vBakedAt + bakedFlat * 330.0, bakedFlat).rgb);`
+                            : ''
+                    }
+                    ${
                         relief && source !== 'air'
                             ? `// The map knows how much light arrives, the air which way it comes:
                     // together they show the weave and the grain.
-                    vec2 bakedWeave = bakedBoth(vBakedAt + bakedFlat * 330.0, bakedUp, bakedFlat) + 0.004;
-                    baked.rgb *= clamp(bakedWeave.x / bakedWeave.y, 0.45, 1.7);`
+                    // Far off, or on a smooth stretch, there is none to show.
+                    if (dot(bakedUp, bakedFlat) < 0.9999) {
+                        vec2 bakedWeave = bakedBoth(vBakedAt + bakedFlat * 330.0, bakedUp, bakedFlat) + 0.004;
+                        baked.rgb *= clamp(bakedWeave.x / bakedWeave.y, 0.45, 1.7);
+                    }`
+                            : ''
+                    }
+                    ${
+                        source === 'floor' || source === 'page'
+                            ? `// Right where two things meet it is darker than the map has pixels for.
+                    baked.rgb *= mix(${source === 'floor' ? '0.72' : '0.85'}, 1.0, smoothstep(0.0, 0.6, baked.a));`
                             : ''
                     }`,
                 )
                 .replace(
                     '#include <lights_fragment_maps>',
-                    `#include <lights_fragment_maps>
+                    `${mirrored}
                     iblIrradiance = baked.rgb * PI;
                     // Deep in a shelf or under a table there is no view of
                     // the room to reflect, only the gloom around.
                     float bakedOpen = smoothstep(0.0, 0.75, baked.a);
                     radiance = mix(baked.rgb * 0.25, radiance, bakedOpen);
-                    #ifdef USE_CLEARCOAT
-                        clearcoatRadiance = mix(baked.rgb * 0.25, clearcoatRadiance, bakedOpen);
-                    #endif`,
+`,
                 );
             if (shiny)
                 shader.fragmentShader = shader.fragmentShader.replace(
@@ -713,12 +903,13 @@ export default class BakedLight {
                         vec3 bakedEye = normalize(vBakedAt - cameraPosition);
                         // The grain breaks the reflection up a little.
                         vec3 bakedMirror = normalize(mix(vec3(0.0, 1.0, 0.0), bakedUp, 0.5));
-                        float bakedGraze = pow(1.0 - clamp(-bakedEye.y, 0.0, 1.0), 4.0);
-                        reflectedLight.indirectSpecular += bakedReflections(vBakedAt, reflect(bakedEye, bakedMirror)) * (0.035 + 0.5 * bakedGraze) * bakedOpen;
+                        float bakedGraze = pow(1.0 - clamp(-bakedEye.y, 0.0, 1.0), 5.0);
+                        reflectedLight.indirectSpecular += bakedReflections(vBakedAt, reflect(bakedEye, bakedMirror)) * (0.04 + 0.6 * bakedGraze) * bakedOpen
+                            * clamp(1.6 - 1.4 * roughnessFactor, 0.3, 1.0);
                     }`,
                 );
         };
-        const own = `${source}:${varnish}:${relief}:${shiny}`;
+        const own = `${source}:${varnish}:${relief}:${shiny}:${boards}:${clouds}:${glow}`;
         material.customProgramCacheKey = () =>
             `${before.key?.call(material) ?? ''}|baked:${own}`;
         material.needsUpdate = true;
@@ -730,6 +921,58 @@ interface Before {
     key?: () => string;
 }
 
+/** One pixel, for a picture a scan does not have. */
+const blank = (color: number[], encoding: THREE.TextureEncoding) => {
+    const texture = new THREE.DataTexture(new Uint8Array(color), 1, 1);
+    texture.encoding = encoding;
+    texture.needsUpdate = true;
+    return texture;
+};
+const ONES = [255, 255, 255, 255];
+let blanks: Record<string, THREE.Texture> | undefined;
+
+/**
+ * Scans come with every mix of pictures, and each mix is another shader for a
+ * first visitor to wait for. With blanks for what they lack, the solid ones
+ * all share one.
+ */
+function alike(material: THREE.MeshStandardMaterial, mesh: THREE.Mesh) {
+    const { normalMap, roughnessMap, metalnessMap, bumpMap } = material;
+    if (
+        !(normalMap || roughnessMap || metalnessMap) ||
+        bumpMap ||
+        material.vertexColors ||
+        material.transparent ||
+        material.alphaTest ||
+        material.side !== THREE.FrontSide
+    )
+        return material;
+    let plain = material;
+    if (material instanceof THREE.MeshPhysicalMaterial) {
+        plain =
+            material.userData.plain ??
+            THREE.MeshStandardMaterial.prototype.copy.call(
+                new THREE.MeshStandardMaterial(),
+                material,
+            );
+        material.userData.plain = plain;
+    }
+    blanks ??= {
+        map: blank(ONES, THREE.sRGBEncoding),
+        emissiveMap: blank(ONES, THREE.sRGBEncoding),
+        roughnessMap: blank(ONES, THREE.LinearEncoding),
+        metalnessMap: blank(ONES, THREE.LinearEncoding),
+        normalMap: blank([128, 128, 255, 255], THREE.LinearEncoding),
+    };
+    for (const name of Object.keys(blanks) as (keyof typeof blanks)[])
+        (plain as unknown as Record<string, THREE.Texture>)[name] ??=
+            blanks[name];
+    // The traced light has these shadows.
+    plain.aoMap = null;
+    mesh.geometry.deleteAttribute('tangent');
+    return plain;
+}
+
 /** `Material.copy` leaves the shader hooks behind. */
 function clone(material: THREE.MeshStandardMaterial) {
     const copy = material.clone();
@@ -737,15 +980,33 @@ function clone(material: THREE.MeshStandardMaterial) {
     return copy;
 }
 
+/** A bulb, a lampshade, lit glass; switched on or not. */
+const glows = (mesh: THREE.Mesh) =>
+    [mesh.material]
+        .flat()
+        .some((material) =>
+            (material as THREE.MeshStandardMaterial).emissive?.getHex(),
+        );
+
 /** The unwrap a mesh's page is drawn from. */
 function lightUv(mesh: THREE.Mesh) {
     const { uv, uv2 } = mesh.geometry.attributes;
     let from = mesh as THREE.Object3D | null;
     while (from && !from.userData.page) from = from.parent;
-    // Scans have one unwrap for everything; the rest a second for the light.
-    return (from?.userData.page === 'uv' ? uv : uv2) as
+    // Most scans have one unwrap for everything; the rest a second for the
+    // light.
+    return (from?.userData.page === 'uv' ? (uv2 ?? uv) : uv2) as
         | THREE.BufferAttribute
         | undefined;
+}
+
+/** False for a scan whose cloth repeats: its unwrap is no page. */
+function fits(mesh: THREE.Mesh) {
+    const uv = lightUv(mesh)!;
+    for (let i = 0; i < uv.count; i++)
+        for (const v of [uv.getX(i), uv.getY(i)])
+            if (v < -0.01 || v > 1.01) return false;
+    return true;
 }
 
 function areaOf(mesh: THREE.Mesh) {

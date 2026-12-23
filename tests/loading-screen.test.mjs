@@ -121,6 +121,26 @@ test('the page itself holds the first frame, so it is not blank until the script
     );
 });
 
+test('a room that fails to load says so and offers another try', () => {
+    const { default: LoadingScreen } = load(
+        class {
+            resources = { loaded: 0, toLoad: 1, failed: true };
+            reducedMotion = { matches: false };
+        },
+    );
+    Object.assign(globalThis, { innerWidth: 1280, innerHeight: 800 });
+    let html;
+    try {
+        html = renderToStaticMarkup(React.createElement(LoadingScreen));
+    } finally {
+        delete globalThis.innerWidth;
+        delete globalThis.innerHeight;
+    }
+    assert.match(html, /role="alert">The room didn’t load\./);
+    assert.match(html, /<button class="bp-enter">Try again<\/button>/);
+    assert.doesNotMatch(html, /Best experienced|Loading|bp-plotter/);
+});
+
 test('a phone opens the desktop full screen, upright or on its side; tablets and small windows use the Mac', () => {
     const source = fs.readFileSync(
         new URL('../src/Application/UI/blueprint.ts', import.meta.url),

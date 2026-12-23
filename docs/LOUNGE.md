@@ -9,28 +9,26 @@ across the TV axis, every angle a little off, and the everyday mess left out.
 
 Window side:
 
-- **Blue bean bag**, dragged close to the pit and twisted ~18° off the screen,
-  left uncovered (the oversized throw was removed).
-- **Side table** (Poly Haven), set crooked, with a half-drunk coffee and the
-  succulent (Poly Haven), and a globe lamp; a stack of hardbacks on its lower shelf.
+- **Blue bean bag**, dragged close to the pit and twisted off the screen.
+- **Side table**, set a little crooked, with a half-drunk coffee and the
+  succulent (Poly Haven); a stack of hardbacks on its lower shelf. A light
+  bar stands in the corner behind it, shining at the wall.
 
-Bed side:
+Bed side, on the jute rug:
 
-- **Burgundy bean bag**, pushed further back and turned in toward the sofa,
-  with a chevron pillow (Poly Haven) sunk in its seat.
-- **Leather ottoman** (Poly Haven) pulled up as a footrest, skewed, with a knit
-  throw folded in thirds on top; a plain oatmeal pillow fallen on the floor.
-- A pair of **adidas Handball Spezials** in Night Indigo kicked off (one rolled
-  onto its side) and a mug left on the floor.
+- **Burgundy bean bag**, turned in toward the sofa, with a cushion sunk in
+  its seat, and a drum table beside it.
 
-On the Dune's front row: a garnet pillow, tossed. Only the bean bag's pillow
-keeps the scanned zigzag, so the pattern isn't repeated.
+By the door, a pair of **adidas Handball Spezials** in Night Indigo, kicked off
+in front of the entry bench.
 
-The bean bags are matte canvas, not the earlier glossy satin.
+On the Dune, three cushions and a grey throw lie where they fell: they were
+simulated on that very sofa (`scripts/assets/pieces/pit_soft.py`), so make them
+again if it changes.
 
 ## How it is built
 
-- The bean bags, the folded throw, the mug and the globe lamp are Blender models
+- The bean bags, tables and mugs are Blender models
   (`scripts/assets/pieces/lounge.py`, `reading.py`, `desk_props.py`), in the
   materials of `scripts/assets/materials.json`.
 - `rest(object, supports, …)`: drops an object until its footprint touches the
@@ -52,11 +50,9 @@ The bean bags are matte canvas, not the earlier glossy satin.
 
 ## Assets
 
-`static/models/Lounge/lounge-props.glb` merges five CC0 Poly Haven scans (the
-four lounge props plus the pit's Modern Coffee Table 01; credits in the Credits
-app and `static/licenses/models.txt`), 1.24 MB:
-`gltf-transform merge` of the 1k glTF downloads, then `dedup`, `prune`,
-`resize --width 512 --height 512` and `webp --quality 82`. Geometry is unchanged.
+`static/models/Lounge/lounge-props.glb` holds Poly Haven's Potted Plant 04 (CC0;
+credits in the Credits app and `static/licenses/models.txt`), 122 KB, with
+textures of 256 px. `scripts/room-props.mjs` took it out of a larger file.
 three r137 reads the WebP textures through `EXT_texture_webp`.
 
 ## Validation
@@ -65,6 +61,5 @@ three r137 reads the WebP textures through `EXT_texture_webp`.
 cannot decode WebP) and checks that the bags rest on the floor and face the TV
 askew, not squared up or mirrored; that every lounge item is above the floor
 (or on the sofa, for its pillow), inside the walls, clear of the pit, media
-console, bed and doorway; that the mug and plant stand on the side table, the
-pillows sit in the bag and on the sofa seat, the blue bean bag remains uncovered,
-and the small ottoman throw remains.
+console, bed and doorway; and that the mug and plant stand on the side table and
+the cushion sits in the bag.

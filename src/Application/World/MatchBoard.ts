@@ -127,7 +127,7 @@ export default class MatchBoard {
         } catch {
             this.error = this.data
                 ? 'Connection interrupted · showing last update'
-                : 'Live match data is temporarily unavailable';
+                : 'Can’t get the score right now';
             if (this.data) this.data.stale = true;
         } finally {
             this.loading = false;
@@ -177,10 +177,12 @@ export default class MatchBoard {
             size = 24,
             color = '#c1cbd0',
             weight = '400',
+            align: CanvasTextAlign = 'left',
         ) => {
+            ctx.textAlign = align;
             ctx.font = `${weight} ${size}px -apple-system, sans-serif`;
             ctx.fillStyle = color;
-            ctx.fillText(text, x, y, 1230 - x);
+            ctx.fillText(text, x, y, align === 'right' ? x - 50 : 1230 - x);
         };
         const wrap = (
             text: string,
@@ -225,9 +227,19 @@ export default class MatchBoard {
               : data.state === 'post'
                 ? data.clock
                 : 'UP NEXT';
-        write(status, 960, 55, 25, stale ? '#efb781' : '#8bd9b3', '600');
         write(
-            `${home.name}   ${home.score ?? '–'} : ${away.score ?? '–'}   ${away.name}`,
+            status,
+            1230,
+            55,
+            25,
+            stale ? '#efb781' : '#8bd9b3',
+            '600',
+            'right',
+        );
+        write(
+            data.state === 'pre'
+                ? `${home.name} v ${away.name}`
+                : `${home.name}   ${home.score ?? '–'} : ${away.score ?? '–'}   ${away.name}`,
             50,
             130,
             46,
@@ -247,13 +259,7 @@ export default class MatchBoard {
         if (data.table) {
             const standings = data.table.rows;
             const barcelona = standings.find((row) => row.id === '83');
-            write(
-                data.table.competition.toUpperCase(),
-                x,
-                y - 22,
-                20,
-                '#9aaeb0',
-            );
+            write('TABLE', x, y - 22, 20, '#9aaeb0');
             const panel = (
                 rows: typeof standings,
                 left: number,
@@ -326,7 +332,7 @@ export default class MatchBoard {
             ctx.stroke();
             ctx.strokeRect(x, y + h * 0.23, w * 0.16, h * 0.54);
             ctx.strokeRect(x + w * 0.84, y + h * 0.23, w * 0.16, h * 0.54);
-            write('RECENT EVENT LOCATIONS', x, y - 22, 20, '#9aaeb0');
+            write('RECENT MOVES', x, y - 22, 20, '#9aaeb0');
             recent.forEach((event, index) => {
                 const px = x + (event.x / 100) * w,
                     py = y + (1 - event.y / 100) * h;
@@ -373,8 +379,8 @@ export default class MatchBoard {
             if (!latest)
                 wrap(
                     data.state === 'pre'
-                        ? 'Event locations will appear when the match begins.'
-                        : 'No event coordinates supplied yet.',
+                        ? 'Moves show up here once the match starts.'
+                        : 'No moves to show yet.',
                     110,
                     423,
                     610,
@@ -407,21 +413,31 @@ export default class MatchBoard {
                 20,
                 '#efce8b',
             );
-            write(
-                'Event coordinates · not continuous player tracking',
-                50,
-                699,
-                19,
-                '#9aaeb0',
-            );
+            write('Each dot is where a move happened', 50, 699, 19, '#9aaeb0');
         }
         const updated = new Date(data.updatedAt).toLocaleTimeString('en-IN', {
             hour: '2-digit',
             minute: '2-digit',
-            second: '2-digit',
         });
-        write(`ESPN · updated ${updated}`, 840, 663, 19, '#9aaeb0');
-        if (stale) write('Feed delayed · retrying', 840, 699, 19, '#efb781');
+        write(
+            `ESPN · updated ${updated}`,
+            1230,
+            663,
+            19,
+            '#9aaeb0',
+            '400',
+            'right',
+        );
+        if (stale)
+            write(
+                'Scores are running late · trying again',
+                1230,
+                699,
+                19,
+                '#efb781',
+                '400',
+                'right',
+            );
         this.map.needsUpdate = true;
     }
 }

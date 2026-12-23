@@ -259,7 +259,7 @@ export default class Computer {
                 x < 100 ||
                 x > innerWidth - 100 ||
                 y < 110 ||
-                y > innerHeight - 100;
+                y > innerHeight - (innerWidth <= 650 ? 130 : 100);
             // Five times a second, between Begu's (Decor.ts), and only while
             // the answer shows. Then at once, not with an old one.
             const beat = Math.floor(this.app.time.elapsed / 200);

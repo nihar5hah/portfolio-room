@@ -160,6 +160,44 @@ visits have no shaders cached.
   instead of 1.5× is hard to see.
 - Not measured: Safari on a Mac, Firefox, Android.
 
+## Sixth pass: the refurnished room
+
+The version before (`e1be63b`) and the new one, both open in the same browser
+on the same Mac and measured in turns: 21:00, 2560×1600, CPU + GPU for one
+render, the quarter-way time of 72 frames (other work on the Mac only ever
+adds). Begu is left out: he walks, and is in the picture or not.
+
+| | Before | After |
+| --- | --- | --- |
+| Frame, high: opening | 7.4 to 9.2 ms | 6.2 to 6.6 ms |
+| Frame, high: TV wall | 5.7 to 5.8 ms | 4.4 to 4.5 ms |
+| Frame, high: desk | 5.9 to 6.2 ms | 4.7 to 4.8 ms |
+| Frame, high: bed | 4.8 to 4.9 ms | 4.0 to 4.1 ms |
+| Frame, high: mirror | 4.4 to 5.1 ms | 3.8 to 3.9 ms |
+| Shader programs | 56 | 46 |
+| First start, shaders unknown to the driver (two runs) | 9.4 to 9.6 s | 8.1 to 8.4 s |
+| Downloaded for the room, high | 8.1 MB | 7.3 MB |
+| Light of the room, GPU memory (calculated) | 8.7 MB | 17.3 MB |
+| Steps on the TV wall, 21:00 (99th percentile, of 255) | 2.0 | 1.0 |
+
+- **Light.** The blocks on the walls were 8-bit light, squeezed by lossy WebP.
+  The room's picture now holds 16 bits in red and green, and WebP keeps every
+  one.
+- **Fewer shaders.** A material that differs from its neighbours by one switch
+  (two-sided, no relief, sheen, a missing picture) is a shader of its own, and
+  a first visitor waits for it. Cloth has no sheen any more, and scans get
+  blanks for the pictures they lack (`alike` in `BakedLight.ts`). Count
+  `renderer.info.programs` after adding a surface.
+- **Nothing worked out that cannot show.** Matt things skip the room's
+  reflection, highlights too weak to see are skipped lamp by lamp, and so is
+  relief on a smooth stretch.
+- **Still furniture is drawn a quarter of the room at a time** (`batchRoom` in
+  `StaticBatch.ts`); the pieces stay for clicks and sight lines, on a layer no
+  camera draws.
+- **Smaller files.** Sharper compression, no tangents, small scans at 256 to
+  768 px, album covers at 512 px, and fewer triangles in things nobody holds.
+- Not measured: a phone.
+
 ## How it works
 
 ### Quality tiers and the governor (`src/Application/Utils/Quality.ts`)
@@ -178,7 +216,6 @@ silicon away), and Firefox gives stand-in names ending in "or similar".
 | Shadow map | 2048, redrawn ≤30×/s while things move | 1024, ≤15×/s | 1024, drawn once; Begu gets a contact shadow |
 | Practical lights | all | fan, TV, floor and desk lamps | fan and floor lamp (the rest keep glowing; their light goes to the sky fill) |
 | Small shadow casters (< 5–8 cm) | yes | no | no |
-| Clearcoat/sheen materials | yes | yes | plain PBR |
 | Relief in the traced light, lamp highlights | yes | yes | no |
 | Textures | full | full; phones ≤ 1024 px colour, ≤ 512 px relief | ≤ 512 px colour, ≤ 256 px relief, no anisotropy |
 | Mirror | 512×1024 | 512×1024; phones and tablets 256×512, every other frame | 256×512, every other frame |
@@ -205,7 +242,7 @@ resolution, shadow updates, casters and effects.
 
 - The shadow map is redrawn only when something under the key light
   changes (`World.shadowsChanged`: Begu's position, heading, pose and clip,
-  the ball; the curtains, the MacBook lid and the gold record on every tier).
+  the ball; the blind, the MacBook lid and the gold record on every tier).
 - Seated at the Mac, the room behind the screen is drawn at a quarter of
   the frame rate; the CSS3D screen is skipped while the lid is shut.
 - Phones and tablets at 120 Hz draw every second refresh, to stay cool, except

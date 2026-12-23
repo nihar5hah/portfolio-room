@@ -22,6 +22,12 @@ export type Surface = keyof typeof specs;
 const GRAIN = 32;
 
 /**
+ * How bright each wood's scan is on average (linear green): what is darker
+ * is a pore, and rougher (BakedLight.ts).
+ */
+const PORES: Record<string, number> = { walnut: 0.255, oak: 0.212 };
+
+/**
  * The room's furniture: models built by scripts/assets, whose materials are
  * only names. The site brings the scans and tints of materials.json, which
  * the models were previewed with.
@@ -63,7 +69,7 @@ export default class Furniture {
             }
             return texture;
         };
-        const settings: THREE.MeshPhysicalMaterialParameters = {
+        const settings: THREE.MeshStandardMaterialParameters = {
             name,
             color: linear(spec.color),
             roughness: spec.roughness,
@@ -80,20 +86,12 @@ export default class Furniture {
             settings.transparent = true;
             settings.opacity = spec.opacity;
             settings.depthWrite = false;
+            // Glass adds its reflection and leaves the view behind it alone.
+            settings.blending = THREE.AdditiveBlending;
         }
         if (spec.emissive) settings.emissive = linear(spec.emissive);
-        let material: THREE.MeshStandardMaterial;
-        if (spec.sheen) {
-            const physical = new THREE.MeshPhysicalMaterial(settings);
-            physical.sheen = spec.sheen;
-            physical.sheenRoughness = 0.7;
-            physical.sheenColor = linear(spec.color).lerp(
-                new THREE.Color(1, 1, 1),
-                0.35,
-            );
-            material = physical;
-        } else material = new THREE.MeshStandardMaterial(settings);
-        material.userData.linearColor = true;
+        const material = new THREE.MeshStandardMaterial(settings);
+        material.userData = { linearColor: true, grain: PORES[spec.map!] };
         this.made.set(name, material);
         return material;
     }
@@ -118,11 +116,14 @@ export default class Furniture {
                 }
             });
             group.add(copy);
-            group.userData.page = !paged
-                ? null
-                : source.userData.scan
-                  ? 'uv'
-                  : 'uv2';
+            // Leaves are too many and too thin for a page: plants take
+            // their light from the air.
+            group.userData.page =
+                !paged || /plant$|palm$/.test(model)
+                    ? null
+                    : source.userData.scan
+                      ? 'uv'
+                      : 'uv2';
         }
         return group;
     }
@@ -130,12 +131,29 @@ export default class Furniture {
     /** Give the parts of `piece` in this material one of their own. */
     own(piece: THREE.Object3D, name: Surface) {
         const material = this.material(name).clone();
-        material.userData = { linearColor: true };
+        material.userData = { ...this.material(name).userData };
         piece.traverse((part) => {
             const mesh = part as THREE.Mesh;
-            if (mesh.isMesh && mesh.material === this.material(name))
-                mesh.material = material;
+            if (!mesh.isMesh) return;
+            const shared = mesh.material as THREE.MeshStandardMaterial;
+            if (shared.name !== name) return;
+            material.vertexColors = shared.vertexColors;
+            material.color.copy(shared.color);
+            mesh.material = material;
         });
+        return material;
+    }
+
+    /** The same, darker where the model says so: folds, seams, joints. */
+    private toned(plain: THREE.MeshStandardMaterial) {
+        const key = `${plain.name}, toned`;
+        const known = this.made.get(key);
+        if (known) return known;
+        const material = plain.clone();
+        material.vertexColors = true;
+        // Unshaded is 0.8 (kit.py, TONE), to leave room for lighter boards.
+        material.color.multiplyScalar(1 / 0.8);
+        this.made.set(key, material);
         return material;
     }
 
@@ -151,11 +169,13 @@ export default class Furniture {
             return;
         }
         const spec: Spec = specs[name as Surface];
-        mesh.material = this.material(name as Surface);
-        const { uv } = mesh.geometry.attributes;
+        const plain = this.material(name as Surface);
+        const { uv, color } = mesh.geometry.attributes;
+        // Glass shows no tone, and would be a shader of its own.
+        mesh.material = color && name !== 'glass' ? this.toned(plain) : plain;
         if (!uv || uv.count === 0) return;
-        if (name === 'flag') {
-            // One picture across the whole cloth.
+        if (name === 'flag' || name === 'art') {
+            // One picture across the whole cloth or sheet.
             const [low, high] = [
                 new THREE.Vector2(Infinity, Infinity),
                 new THREE.Vector2(-Infinity, -Infinity),

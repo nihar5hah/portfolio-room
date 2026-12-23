@@ -13,6 +13,7 @@ from pathlib import Path
 
 import bmesh
 import bpy
+from bpy_extras.mesh_utils import mesh_linked_uv_islands
 from mathutils import Euler, Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
@@ -25,10 +26,21 @@ AXES = {"x": 0, "y": 1, "z": 2}
 #: Pieces that stand or hang with their back to a wall.
 WALLED = {
     "Walnut wardrobe", "Bookshelf", "Display cabinet", "Media console", "Bed frame", "Bed ledge",
-    "Record ledge", "Framed print", "Jersey frame", "Felt panel", "Hook rail", "Entry door",
+    "Record ledge", "Framed print", "Jersey frame", "Hook rail", "Entry door",
     "Doorway transom", "Bangalore window", "Wall mounted TV frame", "Window seat", "Bedside table",
-    "Skirting", "Picture rail", "Cornice", "Shelf books", "Ledge books",
+    "Skirting", "Picture rail", "Shelf books", "Shelf things", "Ledge books", "Window blind", "Wall plate",
+    "Poster large", "Poster medium", "Poster small", "Slat wall", "Tambour doors",
 }  # fmt: skip
+#: `tone` is a grey vertex colour on every part, glTF COLOR_0: linear, stored
+#: at 0.8 of its value so a worn edge can pass 1. Normalized: 16 bits as
+#: exported, 8 once optimize-models.mjs has been over it. The site reads
+#: albedo * COLOR_0.r / 0.8 (0.8 leaves a colour as it is, 1.0 is 1.25 times).
+TONE = 0.8
+#: One value a board, so a cabinet is not one print of veneer.
+BOARDS = {name for name, spec in MATERIALS.items() if spec.get("map") in ("walnut", "oak", "books")}
+#: What a rubbed edge does to the colour. It peaks along the middle of the
+#: rounding and fades to the faces, which needs no vertices of its own.
+WEAR = {**{name: 1.16 for name in BOARDS - {"books"}}, "black_metal": 1.25, "matte_black": 1.25, "lacquer_black": 1.25}
 
 
 def srgb(value):
@@ -55,7 +67,8 @@ def material(name):
     if "emissive" in spec:
         shader.inputs["Emission Color"].default_value = (*srgb(spec["emissive"]), 1)
         shader.inputs["Emission Strength"].default_value = 3
-    if "map" in spec:
+    # A scan that is not in the folder yet previews as its tint.
+    if "map" in spec and (SITE / f"static/room/materials/{spec['map']}-color.webp").exists():
         uv = tree.nodes.new("ShaderNodeUVMap")
         uv.uv_map = "grain"
         scale = tree.nodes.new("ShaderNodeMapping")
@@ -87,6 +100,22 @@ def material(name):
             normal.inputs["Strength"].default_value = spec.get("normal", 1)
             tree.links.new(bump.outputs[0], normal.inputs["Color"])
             tree.links.new(normal.outputs[0], shader.inputs["Normal"])
+    tone = tree.nodes.new("ShaderNodeVertexColor")
+    tone.layer_name = "tone"
+    full = tree.nodes.new("ShaderNodeVectorMath")
+    full.operation = "SCALE"
+    full.inputs["Scale"].default_value = 1 / TONE
+    worn = tree.nodes.new("ShaderNodeMix")
+    worn.data_type = "RGBA"
+    worn.blend_type = "MULTIPLY"
+    worn.inputs["Factor"].default_value = 1
+    base = shader.inputs["Base Color"]
+    worn.inputs[6].default_value = (*color, 1)
+    if base.is_linked:
+        tree.links.new(base.links[0].from_socket, worn.inputs[6])
+    tree.links.new(tone.outputs["Color"], full.inputs[0])
+    tree.links.new(full.outputs[0], worn.inputs[7])
+    tree.links.new(worn.outputs[2], base)
     return m
 
 
@@ -99,12 +128,35 @@ class Asset:
         self.random = random.Random(name)
 
     # --- shapes ----------------------------------------------------------
-    def box(self, size, at, mat, bevel=0.003, segments=2, grain="x", rot=(0, 0, 0)):
-        """A board, `at` its middle, with eased edges."""
+    def box(self, size, at, mat, bevel=0.003, segments=2, grain="x", rot=(0, 0, 0), edge=None):
+        """A board, `at` its middle, with eased edges. `edge` rounds the ones
+        around its front (-Y), where a hand or an eye meets it: 5 mm unless
+        the board is thin or was asked to be sharp."""
         bm = bmesh.new()
         bmesh.ops.create_cube(bm, size=1)
         bmesh.ops.scale(bm, vec=size, verts=bm.verts)
-        if bevel:
+        if edge is None:
+            edge = max(bevel, min(0.005, min(size) * 0.25)) if bevel >= 0.002 else bevel
+        edge = min(edge, min(size) * 0.45)
+        if edge > bevel:
+            mesh = bpy.data.meshes.new("board")
+            front = [all(v.co.y < 0 for v in e.verts) for e in bm.edges]
+            bm.to_mesh(mesh)
+            bm.free()
+            weights = mesh.attributes.new("bevel_weight_edge", "FLOAT", "EDGE")
+            for weight, first in zip(weights.data, front):
+                weight.value = 1 if first else min(bevel, edge) / edge
+            thing = bpy.data.objects.new("board", mesh)
+            bpy.context.scene.collection.objects.link(thing)
+            soft = thing.modifiers.new("edge", "BEVEL")
+            soft.width, soft.segments, soft.limit_method = edge, segments, "WEIGHT"
+            apply(thing)
+            bm = bmesh.new()
+            bm.from_mesh(thing.data)
+            for layer in list(bm.edges.layers.float.values()):
+                bm.edges.layers.float.remove(layer)
+            bpy.data.objects.remove(thing)
+        elif bevel:
             bmesh.ops.bevel(
                 bm, geom=bm.edges[:], offset=min(bevel, min(size) * 0.45),
                 segments=segments, profile=0.5, affect="EDGES", clamp_overlap=True,
@@ -285,8 +337,72 @@ class Asset:
         for a, b in zip(base.data, light.data):
             b.uv = a.uv
             a.uv = (a.uv[0] + shift[0], a.uv[1] + shift[1])
+        self.age(thing, mat)
         self.parts.append(thing)
         return thing
+
+    def planks(self, part, count, axis="y"):
+        """Saw a part into `count` boards glued edge to edge: each its own cut
+        of the veneer, with no gap between them that could show as a dashed line."""
+        k = AXES[axis]
+        mesh, mat = part.data, part.data.materials[0].name
+        reach = [v.co[k] for v in mesh.vertices]
+        low, wide = min(reach), (max(reach) - min(reach)) / count
+        boards = []
+        for i in range(count):
+            bm = bmesh.new()
+            bm.from_mesh(mesh)
+            for edge, way in ((low + wide * i, -1), (low + wide * (i + 1), 1)):
+                spot, normal = [0, 0, 0], [0, 0, 0]
+                spot[k], normal[k] = edge, way
+                bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=spot, plane_no=normal, clear_outer=True)
+            board = part.copy()
+            board.data = bpy.data.meshes.new("board")
+            bm.to_mesh(board.data)
+            bm.free()
+            board.data.materials.append(material(mat))
+            bpy.context.scene.collection.objects.link(board)
+            shift = (self.random.random() * 7, self.random.random() * 7)
+            for spot in board.data.uv_layers["grain"].data:
+                spot.uv = (spot.uv[0] + shift[0], spot.uv[1] + shift[1])
+            board.data.color_attributes.remove(board.data.color_attributes["tone"])
+            self.age(board, mat)
+            boards.append(board)
+        self.parts.remove(part)
+        bpy.data.objects.remove(part)
+        self.parts += boards
+        return boards
+
+    def sawn(self, part, grain="x"):
+        """Real wood runs one way across a turned top: lay the grain of a lathed
+        part straight instead of round."""
+        bm = bmesh.new()
+        bm.from_mesh(part.data)
+        light = bm.loops.layers.uv["light"]
+        project(bm, AXES[grain])
+        layer = bm.loops.layers.uv["grain"]
+        for face in bm.faces:
+            for loop in face.loops:
+                loop[light].uv = loop[layer].uv
+        bm.to_mesh(part.data)
+        bm.free()
+        part["boxed"] = True
+        return part
+
+    def age(self, thing, mat):
+        """A board's own tone, and its rubbed edges."""
+        mesh = thing.data
+        tone = self.random.uniform(0.88, 1.08) if mat in BOARDS else 1
+        flat = set()
+        for polygon in mesh.polygons:
+            if max(abs(k) for k in polygon.normal) > 0.9999:
+                flat.update(polygon.vertices)
+        # Only boards have flat faces with rounding between them.
+        worn = WEAR.get(mat, 1) if flat and len(mesh.polygons) < 200 else 1
+        layer = mesh.color_attributes.new("tone", "FLOAT_COLOR", "POINT")
+        for v in range(len(mesh.vertices)):
+            k = min(1, TONE * tone * (1 if v in flat else worn))
+            layer.data[v].color = (k, k, k, 1)
 
     # --- cloth -----------------------------------------------------------
     def pillow(self, size, at, mat, rot=(0, 0, 0), loft=1.0, seed=0, cells=44, colliders=(), pressure=9):
@@ -423,13 +539,16 @@ class Asset:
         thing.data.uv_layers.active = thing.data.uv_layers["light"]
         area = sum(p.area for p in thing.data.polygons)
         side = DENSITY * math.sqrt(area / 0.6)
+        # A gap round every island: many small ones would be all gap.
+        islands = len(mesh_linked_uv_islands(thing.data))
         bpy.ops.object.mode_set(mode="EDIT")
         bpy.ops.mesh.select_all(action="SELECT")
         bpy.ops.uv.select_all(action="SELECT")
-        bpy.ops.uv.pack_islands(rotate=True, rotate_method="CARDINAL", margin_method="FRACTION", margin=min(0.05, 1.5 / side), shape_method="AABB")
+        bpy.ops.uv.pack_islands(rotate=True, rotate_method="CARDINAL", margin_method="FRACTION", margin=min(3 / side, 0.12 / math.sqrt(islands)), shape_method="AABB")
         bpy.ops.object.mode_set(mode="OBJECT")
         thing.data.uv_layers.active = thing.data.uv_layers["grain"]
         thing.data.uv_layers["grain"].active_render = True
+        thing.data.color_attributes.active_color = thing.data.color_attributes["tone"]
         self.object = thing
         self.area = area
         return self
@@ -480,11 +599,24 @@ class Asset:
             groups = {}
             hidden = []
             lining = mesh.attributes.get("lining")
+            # A cloth of one layer is seen from behind as well. `whole` keeps
+            # what shows only in slivers: under a weave, down a gap.
+            # Books are two-sided for the opposite reason: a buried cover can go,
+            # and the sliver of it above its neighbour shows the other cover.
+            name = mesh.materials[0].name
+            if (MATERIALS[name].get("twoSided") and name != "books") or part.get("whole"):
+                if lining:
+                    mesh.attributes.remove(lining)
+                continue
             for polygon in mesh.polygons:
                 share = open_share(polygon.center, polygon.normal)
                 if share == 0 and polygon.area > 1e-7:
-                    # Big faces may show at a corner: ask there too.
-                    corners = [mesh.vertices[i].co.lerp(polygon.center, 0.06) for i in polygon.vertices]
+                    # Big faces may show at a corner, or only as a rim round
+                    # what stands on them: ask along the edges too.
+                    ends = [mesh.vertices[i].co for i in polygon.vertices]
+                    ends += [(p + q) / 2 for p, q in zip(ends, ends[1:] + ends[:1])]
+                    near = (0.06,) if name == "books" else (0.06, 0.012)
+                    corners = [p.lerp(polygon.center, k) for k in near for p in ends]
                     share = max(open_share(c, polygon.normal) for c in corners)
                 if share == 0:
                     hidden.append(polygon.index)

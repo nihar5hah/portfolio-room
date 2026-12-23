@@ -51,7 +51,7 @@ function Credits(props: WindowAppProps) {
                     <dt>qasimroy</dt>
                     <dd>
                         The Dune sofa model in the conversation pit (CC BY 4.0),
-                        compressed and tinted navy.{' '}
+                        compressed and tinted oat.{' '}
                         <a
                             href="https://sketchfab.com/3d-models/dune-sofa-arobj-be4fe0bcfc2e4138b63effbd3f756252"
                             target="_blank"
@@ -74,17 +74,16 @@ function Credits(props: WindowAppProps) {
                     </dd>
                     <dt>Poly Haven</dt>
                     <dd>
-                        The lounge’s leather ottoman (Caspian Fortune), side
-                        table and succulent (James Ray Cock), throw pillows
-                        (Serhii Khromov), the pit’s concrete-and-oak coffee
-                        table (Amin), the potted plants (Rico Cilliers), the
-                        ceiling fan (Ulan Cabanilla), the leather lounge chair
-                        (Kuutti Siitonen), the books and vase (James Ray Cock)
-                        and the floorboards (Dimitrios Savva). The wood, cloth,
-                        leather and plaster on the furniture built for this room
-                        are theirs too (Jenelle van Heerden, Rob Tuytel,
-                        colormass, Rico Cilliers, Amal Kumar). All CC0, with
-                        smaller textures.{' '}
+                        The succulent on the side table (James Ray Cock), the
+                        leaves of the potted plants (Rico Cilliers), the trees
+                        and clouds outside the window (Rob Tuytel, Rico
+                        Cilliers, Greg Zaal, Jarod Guest), the ceiling fan (Ulan
+                        Cabanilla), the leather lounge chair (Kuutti Siitonen),
+                        the books and vase (James Ray Cock) and the floorboards
+                        (Dimitrios Savva). The wood, cloth, leather and plaster
+                        on the furniture built for this room are theirs too
+                        (Jenelle van Heerden, Rob Tuytel, colormass, Rico
+                        Cilliers, Amal Kumar). All CC0, with smaller textures.{' '}
                         <a
                             href="https://polyhaven.com/models"
                             target="_blank"
@@ -107,8 +106,8 @@ function Credits(props: WindowAppProps) {
                     </dd>
                     <dt>AHarmlessPotato</dt>
                     <dd>
-                        The DualSense controllers on the coffee table (CC BY
-                        4.0), simplified with smaller textures.{' '}
+                        The DualSense controllers on the pit table (CC BY 4.0),
+                        simplified with smaller textures.{' '}
                         <a
                             href="https://sketchfab.com/3d-models/playstation-5-dualsense-878c1f882808477ab81c2fe86d5a3936"
                             target="_blank"
@@ -154,9 +153,9 @@ function Credits(props: WindowAppProps) {
                     </dd>
                     <dt>Tigertigertiger</dt>
                     <dd>
-                        The scanned Handball Spezial kicked off by the bean bag
-                        (CC BY 4.0), recoloured to Night Indigo and simplified;
-                        adidas marks belong to adidas AG.{' '}
+                        The scanned Handball Spezial kicked off by the entry
+                        bench (CC BY 4.0), recoloured to Night Indigo and
+                        simplified; adidas marks belong to adidas AG.{' '}
                         <a
                             href="https://sketchfab.com/3d-models/adidas-spezial-447d3b8fbbe54d07ab24623b4121d855"
                             target="_blank"
@@ -205,7 +204,7 @@ function Credits(props: WindowAppProps) {
                     <dd>
                         Argentina Messi 10 World Cup shirt photograph. Both
                         shirts use their original photographs on shaped display
-                        surfaces over one charcoal backing.{' '}
+                        surfaces over one linen backing.{' '}
                         <a
                             href="https://www.classicfootballshirts.co.uk/2022-23-argentina-home-vs-france-shirt-messi-10-new-hf2158-wcfinalmessi.html"
                             target="_blank"

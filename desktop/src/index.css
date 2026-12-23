@@ -2219,6 +2219,14 @@ html[data-embedded][data-theme='dark'] .os-dock {
     .msg-compose input {
         font-size: 16px;
     }
+    .msg-compose button {
+        width: 40px;
+        height: 40px;
+    }
+    .msg-replies button {
+        min-height: 44px;
+        padding: 8px 14px;
+    }
     .os-window,
     .system-menu,
     .os-dock,

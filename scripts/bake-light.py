@@ -11,6 +11,7 @@
 import json
 import math
 import os
+import re
 import sys
 import time
 
@@ -135,6 +136,7 @@ with open(f"{out}/plan.json", "w") as file:
     json.dump(room["plan"], file)
 at = faces_at = page_at = 0
 receivers = []
+dusky = []
 pit = None
 for number, m in enumerate(room["meshes"]):
     v = points[at : at + m["vertices"]]
@@ -149,6 +151,8 @@ for number, m in enumerate(room["meshes"]):
     if "Pit surround" in path:
         low, high = v.min(0), v.max(0)
         pit = (np.minimum(pit[0], low), np.maximum(pit[1], high)) if pit else (low, high)
+    if re.search(r" (plant|palm)$|^Curtain (left|right)$", path.split(" <")[0]):
+        dusky.append((v.min(0), v.max(0)))
     # Glowing things are replaced by real lights below; the fan turns.
     if m["glows"] or "Ceiling fan" in path:
         continue
@@ -180,10 +184,13 @@ bottom = [place((x, FLOOR - 2500, z)) for x, z in ((-20000, -9000), (20000, -900
 solid("under", bottom, [(0, 1, 2, 3)], dark)  # nothing leaks up the pit
 
 # --- The shell, one mesh laid out as the site's tile ---------------------
-vertices, faces, uvs = [], [], []
+# Painted as the page says, so that it passes on light of its own colour.
+shape = room["shell"]
+vertices, faces, uvs, paints = [], [], [], []
 
 
-def quad(kind, corners):
+def quad(kind, corners, color):
+    paints.append(tuple(min(0.8, max(0.02, c)) for c in color))
     x, y, w, h = RECTS[kind]
     faces.append(tuple(range(len(vertices), len(vertices) + 4)))
     for p in corners:
@@ -194,19 +201,6 @@ def quad(kind, corners):
         s = along if kind in ("left", "right") else across
         t = along if kind in ("floor", "ceiling") else down
         uvs.append(((x + s * w) / ROOM[0], 1 - (y + t * h) / ROOM[1]))
-
-
-def around(kind, hole, outer, corner):
-    """A surface with a rectangular hole, as four pieces."""
-    (a0, a1), (b0, b1) = outer
-    (h0, h1), (k0, k1) = hole
-    for a, b in (
-        ((a0, h0), (b0, b1)),
-        ((h1, a1), (b0, b1)),
-        ((h0, h1), (b0, k0)),
-        ((h0, h1), (k1, b1)),
-    ):
-        quad(kind, [corner(a[0], b[0]), corner(a[1], b[0]), corner(a[1], b[1]), corner(a[0], b[1])])
 
 
 opening = [(float(pit[0][k]), float(pit[1][k])) for k in (0, 2)]
@@ -222,6 +216,16 @@ def ground(x, z):
             if not rug["round"]:
                 return top + 2
     return FLOOR + 4
+
+
+def underfoot(x, z):
+    """The colour there: the boards', or a rug's."""
+    for rug in room["rugs"]:
+        (x0, _, z0), (x1, _, z1) = rug["low"], rug["high"]
+        across, along = [2 * (v - a) / (b - a) - 1 for v, a, b in ((x, x0, x1), (z, z0, z1))]
+        if (math.hypot(across, along) if rug["round"] else max(abs(across), abs(along))) < 1:
+            return rug["color"]
+    return shape["paint"]["floor"]
 
 
 def lines(low, high, marks, step=250):
@@ -242,15 +246,43 @@ for x0, x1 in zip(xs, xs[1:]):
         if opening[0][0] < x < opening[0][1] and opening[1][0] < z < opening[1][1]:
             continue
         y = ground(x, z)
-        quad("floor", [(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)])
-around("left", ((2750, 9650), (200, 5600)), (Z, (FLOOR, CEILING)), lambda a, b: (X[0], b, a))
-quad("ceiling", [(x, CEILING, z) for x, z in ((X[0], Z[0]), (X[1], Z[0]), (X[1], Z[1]), (X[0], Z[1]))])
-for kind, z in (("back", Z[0]), ("front", Z[1])):
-    quad(kind, [(x, y, z) for x, y in ((X[0], FLOOR), (X[1], FLOOR), (X[1], CEILING), (X[0], CEILING))])
-quad("right", [(X[1], y, z) for z, y in ((Z[0], FLOOR), (Z[1], FLOOR), (Z[1], CEILING), (Z[0], CEILING))])
-shell = solid("shell", vertices, faces, paint("walls", (0.10, 0.11, 0.13), onto="room"), uvs)
-shell.data.materials.append(paint("boards", (0.17, 0.105, 0.065), onto="room"))
-shell.data.materials.append(paint("ceiling", (0.19, 0.18, 0.165), onto="room"))
+        quad("floor", [(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], underfoot(x, z))
+quad("ceiling", [(x, CEILING, z) for x, z in ((X[0], Z[0]), (X[1], Z[0]), (X[1], Z[1]), (X[0], Z[1]))], shape["paint"]["ceiling"])
+
+
+def wall(kind, ends, point, hole=None, slats=None):
+    """Blue below the rail and chalk above it; a real hole for the window or
+    the door, and the slats' colour behind the slats. `point(a, y)` is a spot
+    `a` along the wall."""
+    patches = [((p["low"][0], p["high"][0]), (p["low"][1], p["high"][1])) for p in [slats] if p]
+    patches += [(hole["z"], hole["y"])] if hole else []
+    along = lines(*ends, [a for spans in patches for a in spans[0]], math.inf)
+    up = lines(FLOOR, CEILING, [shape["rail"], *(b for spans in patches for b in spans[1])], math.inf)
+
+    def inside(spans, a, b):
+        return spans[0][0] < a < spans[0][1] and spans[1][0] < b < spans[1][1]
+
+    for a0, a1 in zip(along, along[1:]):
+        for b0, b1 in zip(up, up[1:]):
+            middle = (a0 + a1) / 2, (b0 + b1) / 2
+            if hole and inside(patches[-1], *middle):
+                continue
+            color = shape["paint"]["below" if middle[1] < shape["rail"] else "above"]
+            if slats and inside(patches[0], *middle):
+                color = slats["color"]
+            quad(kind, [point(a0, b0), point(a1, b0), point(a1, b1), point(a0, b1)], color)
+
+
+wall("back", X, lambda a, b: (a, b, Z[0]), slats=shape.get("slats"))
+wall("front", X, lambda a, b: (a, b, Z[1]))
+wall("left", Z, lambda a, b: (X[0], b, a), shape["openings"]["window"])
+wall("right", Z, lambda a, b: (X[1], b, a), shape["openings"]["door"])
+colors = sorted(set(paints))
+shell = solid("shell", vertices, faces, paint("shell0", colors[0], onto="room"), uvs)
+for k, color in enumerate(colors[1:]):
+    shell.data.materials.append(paint(f"shell{k + 1}", color, onto="room"))
+for polygon, color in zip(shell.data.polygons, paints):
+    polygon.material_index = colors.index(color)
 middle = place((0, 3000, 6000))
 mesh = bmesh.new()
 mesh.from_mesh(shell.data)
@@ -258,8 +290,6 @@ bmesh.ops.reverse_faces(
     mesh, faces=[f for f in mesh.faces if f.normal.dot(middle - f.calc_center_median()) < 0]
 )
 mesh.to_mesh(shell.data)
-for polygon in shell.data.polygons:
-    polygon.material_index = 1 if polygon.normal.z > 0.9 else 2 if polygon.normal.z < -0.9 else 0
 
 # --- Light through the air: a 2 mm cube at every point of a grid, one texel
 # a side. Too small to cast a shadow anyone could see ----------------------
@@ -291,6 +321,18 @@ for side in range(6):
                 faces.append(tuple(range(base, base + 4)))
                 x0, y0 = ox + ix, oy + iz
                 uvs += [(a / THINGS[0], 1 - b / THINGS[1]) for a, b in ((x0, y0), (x0 + 1, y0), (x0 + 1, y0 + 1), (x0, y0 + 1))]
+# Points that tell nothing: among a plant's leaves or a drape's folds it is
+# always dusk, and under the floor, but for the pit, always night. bake-light-pack.py gives them their
+# neighbours' light.
+spots_at = np.stack(
+    np.meshgrid(*(AIR_FROM[k] + (np.arange(AIR_COUNTS[k]) + 0.5) * step[k] for k in (1, 2, 0)), indexing="ij"), -1
+)[..., [2, 0, 1]]
+within = lambda low, high: ((spots_at > low) & (spots_at < high)).all(-1)
+blind = spots_at[..., 1] < FLOOR
+blind &= ~within((pit[0][0], -np.inf, pit[0][2]), (pit[1][0], np.inf, pit[1][2]))
+for low, high in dusky:
+    blind |= within(low, high)
+np.save(f"{out}/blind.npy", blind)
 air = solid("air", vertices, faces, paint("air", (0.2, 0.2, 0.2), onto="things"), uvs)
 
 
@@ -359,8 +401,8 @@ for thing in (shell, air, *receivers):
     thing.select_set(True)
 bpy.context.view_layer.objects.active = shell
 bpy.ops.object.join()
-scene.render.bake.margin = 3
-scene.render.bake.margin_type = "EXTEND"
+# What no surface covers is filled in below.
+scene.render.bake.margin = 0
 
 
 # A second scene that only runs Intel's denoiser over a finished picture.
@@ -384,7 +426,45 @@ def pixels_of(image):
     width, height = image.size
     pixels = np.empty(width * height * 4, np.float32)
     image.pixels.foreach_get(pixels)
-    return np.flipud(pixels.reshape(height, width, 4))[:, :, :3]
+    return np.flipud(pixels.reshape(height, width, 4))
+
+
+def spread(picture, known, reach):
+    """Light for the pixels nothing covers, from those beside them: a black
+    one would show as an ink line along the edge of a board."""
+    known = known.copy()
+    picture = picture * known[..., None]
+    for _ in range(reach):
+        if known.all():
+            break
+        count = np.zeros(known.shape, np.float32)
+        total = np.zeros_like(picture)
+        for axis in (0, 1):
+            for step in (-1, 1):
+                count += np.roll(known, step, axis)
+                total += np.roll(picture, step, axis)
+        fresh = ~known & (count > 0)
+        picture[fresh] = total[fresh] / count[fresh][:, None]
+        known |= fresh
+    return picture
+
+
+#: Pixels some surface covers and some light can reach: not the end of a shelf
+#: inside its case. The first bake, how open each spot is, tells.
+seen = {}
+#: Far enough across the room's picture to close the window; on the pages, to
+#: reach past the filtering without running into the next piece for long.
+REACH = {"room": 64, "things": 8}
+
+
+def developed(sheet, height):
+    pixels = pixels_of(pictures[sheet])[:height]
+    if sheet not in seen:
+        path = f"{out}/seen-{sheet}.npy"
+        if how_open:
+            np.save(path, (pixels[..., 3] > 0.5) & (pixels[..., 0] > 0.015))
+        seen[sheet] = np.load(path)
+    return clean(spread(pixels[..., :3], seen[sheet], REACH[sheet]))
 
 
 def clean(picture):
@@ -399,7 +479,7 @@ def clean(picture):
     darkroom.render.filepath = os.path.abspath(f"{out}/clean.exr")
     bpy.ops.render.render(write_still=True, scene=darkroom.name)
     result = bpy.data.images.load(darkroom.render.filepath)
-    cleaned = pixels_of(result).copy()
+    cleaned = pixels_of(result)[..., :3].copy()
     for image in (result, grainy):
         bpy.data.images.remove(image)
     return cleaned
@@ -408,14 +488,20 @@ def clean(picture):
 def bake(name, **how):
     started = time.time()
     bpy.ops.object.bake(use_clear=True, **how)
-    np.save(f"{out}/{name}-room.npy", clean(pixels_of(pictures["room"])))
-    things = pixels_of(pictures["things"]).copy()
+    np.save(f"{out}/{name}-room.npy", developed("room", ROOM[1]))
+    things = pixels_of(pictures["things"])[..., :3].copy()
     # The grid of air is numbers, not a picture: only the pages are cleaned.
-    things[:PAGES] = clean(things[:PAGES])
+    things[:PAGES] = developed("things", PAGES)
     np.save(f"{out}/{name}-things.npy", things)
     print("baked", name, f"{time.time() - started:.0f} s", flush=True)
 
 
+how_open = not only or "fill" in only
+if how_open:
+    # How open each spot is: only what stands close by darkens it.
+    scene.world.light_settings.distance = 1.1
+    bake("fill", type="AO")
+    how_open = False
 for name, specs in room["lamps"].items():
     if only and name not in only:
         continue
@@ -423,7 +509,3 @@ for name, specs in room["lamps"].items():
     bake(name, type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"})
     for light in lights:
         bpy.data.objects.remove(light)
-if not only or "fill" in only:
-    # How open each spot is: only what stands close by darkens it.
-    scene.world.light_settings.distance = 1.1
-    bake("fill", type="AO")

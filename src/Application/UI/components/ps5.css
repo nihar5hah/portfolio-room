@@ -204,7 +204,6 @@
 }
 .ps5-dot.is-miss {
     border-color: #ff453a;
-    background: #ff453a;
 }
 .ps5-score {
     font: 600 15px var(--sys);
@@ -324,6 +323,39 @@
     .ps5-start,
     .ps5-secondary {
         padding: 9px 18px;
+    }
+}
+@media (max-height: 500px) {
+    .ps5-header {
+        padding: 8px 16px;
+    }
+    .ps5-home {
+        padding-bottom: 12px;
+    }
+    .ps5-tile-art {
+        min-height: 180px;
+    }
+    .ps5-game {
+        gap: 6px;
+        padding-bottom: 8px;
+    }
+    .ps5-hud,
+    .ps5-stage {
+        width: max(
+            240px,
+            min(calc(100vw - 24px), calc((100dvh - 118px) * 16 / 9))
+        );
+    }
+    .ps5-banner,
+    .ps5-end h2 {
+        font-size: 26px;
+    }
+}
+@media (pointer: coarse) {
+    .ps5-close,
+    .ps5-secondary,
+    .ps5-start {
+        min-height: 44px;
     }
 }
 @media (prefers-reduced-motion: reduce) {

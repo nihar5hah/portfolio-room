@@ -1,3 +1,5 @@
+import { DOOR, METRE, SPOTS, WINDOW } from './Layout';
+
 /**
  * Where everything sits in the traced light (BakedLight.ts, scripts/
  * bake-light.py). Two pictures, each with one tile per light:
@@ -8,8 +10,6 @@
  *   is too small to have a page.
  */
 
-/** Room units per metre, as everywhere (Layout.ts). */
-const METRE = 3300;
 /** Light map pixels per metre of furniture (scripts/assets/kit.py). */
 export const DENSITY = 80;
 /**
@@ -30,16 +30,14 @@ export const SHARE: Record<string, number> = {
     'Reading table': 2,
     'Tatami pad': 1.4,
     'Embody chair': 1.6,
+    'Dune modules': 2,
     'Bed frame': 0.35,
     'Pit surround': 0.55,
     'Display cabinet': 0.6,
     'Walnut wardrobe': 0.5,
-    'Entry door': 0.5,
-    'Doorway transom': 0.4,
-    'Bangalore window': 0.6,
+    'Entry door': 1.2,
+    'Bangalore window': 1.2,
     'Wall mounted TV frame': 0.15,
-    'Felt panel': 0.4,
-    Curtain: 0.5,
 };
 /** The share of a page its islands cover. */
 const FILLED = 0.6;
@@ -145,15 +143,22 @@ const panel = (
     spread = 180,
 ): Lamp => ({ kind: 'panel', at, to, size, watts, spread });
 
+const reading = SPOTS['Floor lamp'],
+    globe = SPOTS['Globe lamp'],
+    corner = SPOTS['Corner light'],
+    bedside = SPOTS['Bed and walnut headboard'].z;
+
 export const LAMPS: Record<string, Lamp[]> = {
-    // The fan's bowl is open below only; its motor shades the ceiling.
-    ceiling: [panel([1300, 9180, 5500], [1300, 0, 5500], [560, 560], 74)],
+    // The code monitor, turned to whoever sits at the desk.
+    screen: [
+        panel([1735, 1100, -5290], [1000, 1000, -2800], [1300, 2280], 9, 160),
+    ],
     // Light spills out of the shade above and below, and glows through it.
     floorLamp: [
-        bulb(9750, 1750, -5350, 34, 100),
+        bulb(reading.x, 1750, reading.z, 34, 100),
         {
             kind: 'shade',
-            at: [9750, 1763, -5350],
+            at: [reading.x, 1763, reading.z],
             size: [735, 880],
             watts: 7,
         },
@@ -161,20 +166,39 @@ export const LAMPS: Record<string, Lamp[]> = {
     // A bare bulb: the brass and enamel round it shape the pool.
     deskLamp: [
         { ...bulb(-2434, 420, -4759, 26, 45), to: [-2275, -452, -4882] },
+        // And a hidden line along the desk's back edge, up the slats.
+        panel([-550, -360, -5980], [-550, 1700, -6560], [5400, 40], 3.5, 170),
     ],
     // The brass hood over the flag throws its light back at the cloth.
     picture: [
         panel([-550, 4930, -5700], [-550, 2100, -6350], [4100, 110], 30, 150),
     ],
-    // Hidden lines of light: the picture rail, the bookcase, the ledge over
-    // the bed, the pit's nosing, and the hall behind the glass over the door.
+    // Hidden lines of light: the picture rail, the library, the ledges over
+    // the records and the bed, the pit's nosing, and the hall behind the
+    // glass over the door. Chalk throws back eight times what the blue did,
+    // so the rail needs a fifth of its old power.
     glow: [
-        panel([0, 6965, -6420], [0, 9200, -6470], [35600, 60], 30, 170),
-        panel([0, 6965, 18420], [0, 9200, 18470], [35600, 60], 30, 170),
-        panel([-17920, 6965, 6000], [-17970, 9200, 6000], [60, 24600], 21, 170),
-        panel([17920, 6965, 6000], [17970, 9200, 6000], [60, 24600], 21, 170),
-        panel([-7850, 1620, -5400], [-7850, -500, -5600], [3500, 40], 3.2, 160),
-        panel([17500, 2370, 5520], [17700, 0, 5520], [40, 5600], 5, 160),
+        panel([0, 5960, -6420], [0, 8200, -6470], [35600, 60], 6, 170),
+        panel([0, 5960, 18420], [0, 8200, 18470], [35600, 60], 6, 170),
+        panel(
+            [-17920, 5960, 6000],
+            [-17970, 8200, 6000],
+            [60, 24600],
+            4.2,
+            170,
+        ),
+        panel([17920, 5960, 6000], [17970, 8200, 6000], [60, 24600], 4.2, 170),
+        // Under the library's two upper shelves.
+        ...[1569, 2988].map((y) =>
+            panel(
+                [-14800, y, -5470],
+                [-14800, y - 2100, -5670],
+                [5400, 40],
+                2.4,
+                160,
+            ),
+        ),
+        panel([17500, 2370, bedside], [17700, 0, bedside], [40, 5600], 5, 160),
         panel([0, -3110, 5250], [0, -4500, 5400], [8000, 30], 2.6, 170),
         panel(
             [-4140, -3110, 10574],
@@ -190,25 +214,46 @@ export const LAMPS: Record<string, Lamp[]> = {
             3.2,
             170,
         ),
-        panel(
-            [-12500, 655, -6300],
-            [-12100, -375, -5350],
-            [2400, 40],
-            3.6,
-            150,
+        panel([-8700, 1140, -6300], [-8300, 110, -5350], [2400, 40], 3.6, 150),
+        panel([17900, 4800, DOOR.z], [0, 1500, DOOR.z], [2800, 1400], 2),
+        // Behind the TV's edges, out along the wall to the shirts.
+        ...[-1, 1].map((side) =>
+            panel(
+                [side * 3990, 1400, 18405],
+                [side * 9000, 1400, 18480],
+                [70, 4300],
+                16,
+                170,
+            ),
         ),
-        panel([17900, 5450, 12400], [0, 2000, 12400], [2800, 1900], 6),
-        // The globe on the side table, by the window.
-        bulb(-12380, -828, 12950, 24, 285),
+        // The globe by the records, and the bar behind the plants.
+        bulb(globe.x, 4, globe.z, 24, 285),
+        panel(
+            [corner.x - 40, -500, corner.z + 40],
+            [-18000, -500, 18500],
+            [44, 4800],
+            48,
+        ),
     ],
     // The brass arms either side of the headboard.
-    bedside: [bulb(16960, 560, 1820, 9, 70), bulb(16960, 560, 9220, 9, 70)],
+    bedside: [
+        bulb(16960, 560, bedside - 3700, 9, 70),
+        bulb(16960, 560, bedside + 3700, 9, 70),
+    ],
     tv: [panel([0, 1400, 18240], [0, 1400, 0], [7840, 4410], 36, 170)],
     neon: [
-        panel([0, 5000, 18250], [0, 5000, 18500], [5400, 500], 14),
-        panel([0, 5000, 18240], [0, 5000, 0], [5400, 500], 11),
+        panel([0, 4850, 18250], [0, 4850, 18500], [4860, 450], 14),
+        panel([0, 4850, 18240], [0, 4850, 0], [4860, 450], 11),
     ],
-    sky: [panel([-18850, 2900, 6200], [0, 2900, 6200], [7600, 6100], 110)],
+    // As bright per square metre as ever, over a bigger window.
+    sky: [
+        panel(
+            [-18850, WINDOW.y, WINDOW.z],
+            [0, WINDOW.y, WINDOW.z],
+            [10800, 7200],
+            185,
+        ),
+    ],
     // Through the west window; in winter the sun sets south of west (+Z).
     sunLow: [
         { kind: 'sun', at: [0, 0, 0], to: [11, 0.3, 0], size: 1.2, watts: 4 },

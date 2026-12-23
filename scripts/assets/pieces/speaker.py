@@ -12,7 +12,7 @@ def build(kit):
             a.cylinder(.002,.016,(x,y,.012),"black_metal",.0006,steps=16,top=.01)
             a.cylinder(.011,.007,(x,y,.0395),"steel",.001,steps=16)
     a.box((.26,.328,.016),(0,0,.028),"black_metal",.003)
-    cabinet = a.box((.23,.303,.85),(0,0,.468),"walnut_oiled",.005,3,grain="z")
+    cabinet = a.box((.23,.303,.85),(0,0,.468),"walnut_oiled",.005,3,grain="z",edge=.007)
     baffle = a.box((.215,.018,.837),(0,-.16,.468),"matte_black",.008,1)
 
     # Bore through the front and into the box for a recessed bass port.

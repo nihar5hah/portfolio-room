@@ -1,56 +1,54 @@
-"""A fitted walnut wardrobe (two bypass doors, book-matched, on a plinth) and
-the frame of the full-length mirror beside it."""
+"""A fitted wardrobe: three painted doors in a walnut carcass, on a plinth."""
+
+import bmesh
+
+
+def door(a, w, h, at):
+    """A painted leaf cut from one sheet: a frame with its panel sunk 7 mm."""
+    thick, rail, sunk = 0.022, 0.062, 0.007
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1)
+    bmesh.ops.scale(bm, vec=(w, thick, h), verts=bm.verts)
+    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.0022, segments=2, profile=0.5, affect="EDGES")
+    bm.normal_update()
+    front = max((f for f in bm.faces if f.normal.y < -0.99), key=lambda f: f.calc_area())
+    bmesh.ops.inset_region(bm, faces=[front], thickness=rail, use_even_offset=True)
+    # A cutter leaves a small round at the top of the step and a slope down it.
+    for inset, down in ((0.0012, 0.0008), (0.004, sunk - 0.0014), (0.0014, 0.0006)):
+        bmesh.ops.inset_region(bm, faces=[front], thickness=inset, depth=-down, use_even_offset=True)
+    part = a.add(bm, "putty_paint", at, grain="z", smooth=30)
+    part["boxed"] = True
 
 
 def wardrobe(kit):
     a = kit.Asset("Walnut wardrobe")
     w, d, h = 1.62, 0.6, 2.06
-    side = 0.022
-    # Recessed plinth, carcass, back.
-    a.box((w - 0.06, d - 0.07, 0.07), (0, 0.02, 0.035), "matte_black", 0.002)
+    side, foot = 0.026, 0.075
+    # Recessed plinth, carcass, back. The top lies over the sides.
+    a.box((w - 0.05, d - 0.06, foot + 0.002), (0, 0.02, (foot + 0.002) / 2), "matte_black", 0.002)
     for x in (-1, 1):
-        a.box((side, d, h - 0.07), (x * (w / 2 - side / 2), 0, 0.07 + (h - 0.07) / 2), "walnut", 0.0025, grain="z")
-    a.box((w - 2 * side - 0.001, d - 0.004, side), (0, 0.002, h - side / 2), "walnut", 0.0025)
-    a.box((w - 2 * side - 0.001, d - 0.01, side), (0, 0.005, 0.07 + side / 2), "walnut", 0.0015)
-    a.box((w - 2 * side, 0.008, h - 0.09), (0, d / 2 - 0.006, 0.07 + (h - 0.09) / 2), "walnut_dark", 0)
-    # Doors sit just inside the frame, one ahead of the other on their tracks.
-    door = (w - 2 * side) / 2 + 0.012
-    for x, y in ((-1, -d / 2 + 0.034), (1, -d / 2 + 0.013)):
-        z0, z1 = 0.07 + side + 0.004, h - side - 0.004
-        cx = x * ((w - 2 * side) / 2 - door / 2)
-        # Two leaves of veneer a door, joined down the middle.
-        for half in (-1, 1):
-            a.box((door / 2 - 0.0006, 0.02, z1 - z0), (cx + half * door / 4, y, (z0 + z1) / 2), "walnut", 0.0018, grain="z")
-        # A long recessed pull at the outer edge, lined in brass.
-        px = cx + x * (door / 2 - 0.055)
-        a.box((0.03, 0.004, 0.42), (px, y - 0.0102, 1.02), "brass_dark", 0.0015, grain="z")
-        a.box((0.02, 0.0025, 0.405), (px, y - 0.0118, 1.02), "matte_black", 0.001, grain="z")
-        for edge in (-1, 1):
-            a.box((0.0045, 0.006, 0.42), (px + edge * 0.0128, y - 0.012, 1.02), "brass", 0.0012, grain="z")
-    for z in (0.07 + side + 0.001, h - side - 0.001):
-        a.box((w - 2 * side - 0.002, 0.052, 0.004), (0, -d / 2 + 0.026, z), "black_metal", 0)
-    return a.finish()
-
-
-def mirror(kit):
-    """Mitred walnut round a sheet of glass, on two feet, held off the wall."""
-    a = kit.Asset("Mirror frame")
-    w, h, f, d = 0.6, 1.82, 0.032, 0.034
-    path = [(-w / 2, 0), (w / 2, 0), (w / 2, h), (-w / 2, h)]
-    # Drawn flat as a moulding, then stood up: `out` runs in from the edge.
-    profile = [(0, 0), (0, -d + 0.004), (0.004, -d), (f - 0.006, -d), (f, -d + 0.005), (f, -d + 0.014), (f - 0.008, -d + 0.014), (f - 0.008, 0)]
-    part = a.molding(profile, path, "walnut", closed=True)
-    for v in part.data.vertices:
-        x, y, z = v.co
-        v.co = (x, z - 0.012, y + 0.012)
-    # Standing it up turned it inside out.
-    part.data.flip_normals()
-    a.box((w - 2 * f + 0.016, 0.004, h - 2 * f + 0.016), (0, -0.018, h / 2 + 0.012), "matte_black", 0)
-    for x in (-1, 1):
-        a.box((0.05, 0.05, 0.012), (x * (w / 2 - 0.09), -0.026, 0.006), "matte_black", 0.003)
-        a.cylinder(0.012, 0.014, (x * (w / 2 - 0.09), -0.007, h - 0.12), "rubber", 0.002, "y", 16)
+        a.box((side, d - 0.001, h - foot - side + 0.01), (x * (w / 2 - side / 2), 0.0005, foot + (h - foot - side + 0.01) / 2), "walnut", 0.002, grain="z", edge=0.004)
+    a.box((w, d, side), (0, 0, h - side / 2), "walnut", 0.003, edge=0.005)
+    a.box((w - 2 * side + 0.01, d - 0.004, side), (0, 0.002, foot + side / 2), "walnut", 0.002, edge=0.004)
+    a.box((w - 2 * side, 0.008, h - foot - 2 * side), (0, d / 2 - 0.006, foot + side + (h - foot - 2 * side) / 2), "walnut_dark", 0)
+    # Three leaves set in 3 mm from the frame's front. The gap round each is
+    # 3.5 mm of shadow: there is only the dark inside behind it.
+    gap = 0.0035
+    inner, z0, z1 = w - 2 * side, foot + side + gap, h - side - gap
+    leaf = (inner - 4 * gap) / 3
+    y = -d / 2 + 0.003 + 0.011
+    a.box((inner, 0.004, h - foot - 2 * side), (0, y + 0.02, foot + side + (h - foot - 2 * side) / 2), "matte_black", 0)
+    for k in range(3):
+        cx = -inner / 2 + gap + leaf / 2 + k * (leaf + gap)
+        door(a, leaf, z1 - z0, (cx, y, (z0 + z1) / 2))
+        # A long bar on two posts, on the stile away from the hinges.
+        px = cx + (leaf / 2 - 0.031) * (-1 if k == 2 else 1)
+        a.cylinder(0.006, 0.62, (px, y - 0.011 - 0.026, 1.06), "brass_dark", 0.0015, steps=16)
+        for z in (0.81, 1.31):
+            a.cylinder(0.0042, 0.024, (px, y - 0.011 - 0.0115, z), "brass_dark", 0.0008, "y", 12)
+            a.cylinder(0.0085, 0.003, (px, y - 0.0122, z), "brass_dark", 0.0008, "y", 16)
     return a.finish()
 
 
 def build(kit):
-    return [wardrobe(kit), mirror(kit)]
+    return wardrobe(kit)

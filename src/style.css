@@ -6,7 +6,7 @@ body {
     margin: 0;
     overflow: hidden;
     height: 100%;
-    background: #bccbd2;
+    background: #102c49;
 }
 #webgl {
     pointer-events: none;
@@ -46,6 +46,13 @@ button:focus-visible,
 a:focus-visible {
     outline: 3px solid #e19b50;
     outline-offset: 5px;
+}
+/* Over the room: white with a dark band outside it, seen on anything. */
+#ui-interactive :is(button, a):focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 6px rgba(10, 14, 20, 0.85);
+    animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
     *,

@@ -96,6 +96,11 @@ test('every file the room loads exists, ships, and has a content hash', () => {
 function size(path) {
     const file = fs.readFileSync(new URL(`static/${path}`, root));
     if (file.toString('latin1', 0, 4) === 'RIFF') {
+        // Lossless: 14 bits each, less one, after the chunk's signature.
+        if (file.toString('latin1', 12, 16) === 'VP8L') {
+            const bits = file.readUInt32LE(21);
+            return [(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1];
+        }
         assert.equal(file.toString('latin1', 12, 16), 'VP8 ', path);
         return [26, 28].map((at) => file.readUInt16LE(at) & 0x3fff);
     }
@@ -118,9 +123,16 @@ test('the low tier asks for 512 px copies of the big pictures, and only that tie
         assert.ok(Math.abs(w - (h * width) / height) <= 1, `${copy}: shape`);
     }
     // Every other picture asked for up front is that small already.
-    for (const { path, type, lazy, small } of sources())
-        if (type === 'texture' && !lazy && !small && !/light-|svg/.test(path))
+    for (const { path, type, lazy, small, half } of sources()) {
+        if (type !== 'texture' || lazy || small || /light-|svg/.test(path))
+            continue;
+        if (half) {
+            const copy = path.replace('.webp', '-half.webp');
+            assert.ok(table[copy], `${copy} ships with a content hash`);
+            assert.equal(Math.max(...size(copy)), 1536, copy);
+        } else if (!/clouds/.test(path))
             assert.ok(Math.max(...size(path)) <= 512, path);
+    }
 
     const { default: Resources } = load('src/Application/Utils/Resources.ts', {
         'three/examples/jsm/loaders/GLTFLoader.js': {},
@@ -132,14 +144,15 @@ test('the low tier asks for 512 px copies of the big pictures, and only that tie
         './Dequantize': {},
         './assetUrl': { default: (path) => path },
     });
-    const asked = (tier) => {
+    const asked = (tier, device) => {
         const paths = [];
         const resources = Object.create(Resources.prototype);
         Object.assign(resources, {
-            application: { quality: { tier } },
+            application: { quality: { tier, device } },
             sources: [
                 { type: 'texture', path: 'room/a.webp', small: true },
                 { type: 'texture', path: 'room/b.webp' },
+                { type: 'texture', path: 'room/c.webp', half: true },
             ],
             on() {},
             loaders: { textureLoader: { load: (path) => paths.push(path) } },
@@ -147,8 +160,19 @@ test('the low tier asks for 512 px copies of the big pictures, and only that tie
         resources.startLoading();
         return paths;
     };
-    assert.deepEqual(asked('low'), ['room/a-512.webp', 'room/b.webp']);
-    assert.deepEqual(asked('medium'), ['room/a.webp', 'room/b.webp']);
+    assert.deepEqual(asked('low'), [
+        'room/a-512.webp',
+        'room/b.webp',
+        'room/c-half.webp',
+    ]);
+    const whole = ['room/a.webp', 'room/b.webp', 'room/c.webp'];
+    assert.deepEqual(asked('medium'), whole);
+    assert.deepEqual(asked('medium', { touch: true, screen: 820 }), whole);
+    assert.deepEqual(asked('medium', { touch: true, screen: 390 }), [
+        'room/a.webp',
+        'room/b.webp',
+        'room/c-half.webp',
+    ]);
 });
 
 test('hashed requests are cached for a year; everything else revalidates', () => {
@@ -243,8 +267,16 @@ test('the warm-up uploads real images, not placeholders still waiting for theirs
     const unset = new THREE.Texture(image(64)); // never marked for upload
     const empty = new THREE.Texture(undefined);
     empty.needsUpdate = true;
+    const view = new THREE.Texture(image(1024));
+    view.needsUpdate = true;
     const scene = new THREE.Scene();
     scene.add(
+        new THREE.Mesh(
+            new THREE.BoxGeometry(),
+            new THREE.ShaderMaterial({
+                uniforms: { city: { value: view }, gain: { value: 1 } },
+            }),
+        ),
         new THREE.Mesh(
             new THREE.BoxGeometry(),
             new THREE.MeshStandardMaterial({ map: real, normalMap: normal }),
@@ -259,8 +291,9 @@ test('the warm-up uploads real images, not placeholders still waiting for theirs
         ),
     );
     const found = texturesIn(scene);
-    assert.equal(found.length, 2, 'each texture once');
+    assert.equal(found.length, 3, 'each texture once');
     assert.ok(found.includes(real) && found.includes(normal));
+    assert.ok(found.includes(view), 'the window view, before it is looked at');
 });
 
 test('both pages send anonymous page views to Vercel Web Analytics', () => {

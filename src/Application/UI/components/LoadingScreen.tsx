@@ -149,7 +149,11 @@ export default function LoadingScreen() {
             data-drawn={drawn}
             data-leaving={leaving}
             data-mobile={mobile}
-            aria-label="Loading Nihar Shah's room"
+            aria-label={
+                drawn || failed
+                    ? "Nihar Shah's room"
+                    : "Loading Nihar Shah's room"
+            }
         >
             <div className="bp-paper" aria-hidden="true" />
             <div
@@ -163,18 +167,25 @@ export default function LoadingScreen() {
                     alt=""
                     decoding="async"
                 />
-                {!drawn && !reduced && <span className="bp-plotter" />}
+                {!drawn && !failed && !reduced && (
+                    <span className="bp-plotter" />
+                )}
             </div>
             <div className="bp-shade" aria-hidden="true" />
             <div className="bp-controls">
-                <p className="bp-note">
-                    Best experienced on a laptop or desktop.
+                <p className="bp-note" role={failed ? 'alert' : undefined}>
+                    {failed
+                        ? 'The room didn’t load. Check your connection and try again.'
+                        : 'Best experienced on a laptop or desktop.'}
                 </p>
                 <div className="bp-actions">
                     {failed ? (
-                        <p className="bp-status" role="alert">
-                            Unable to load the room. Please reload.
-                        </p>
+                        <button
+                            className="bp-enter"
+                            onClick={() => location.reload()}
+                        >
+                            Try again
+                        </button>
                     ) : (
                         <button
                             className="bp-enter"
@@ -186,7 +197,7 @@ export default function LoadingScreen() {
                                     ? 'Enter anyway'
                                     : 'Enter the room'
                                 : `Loading · ${Math.round(shown * 100)}%`}
-                            {drawn && <span aria-hidden="true">↗</span>}
+                            {drawn && <span aria-hidden="true">→</span>}
                         </button>
                     )}
                     <a className="bp-plain" href="/desktop/">

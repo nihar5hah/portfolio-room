@@ -17,6 +17,19 @@ Asset preparation (source files kept outside the repo):
 1. Drop the flat beige base-colour texture; the fabric is tinted `DUNE_COLOR`.
 2. `gltf-transform weld`, then `gltf-transform meshopt`.
 
+3. `scripts/assets/dune.py` sews it together. The download is 571 loose
+   pillows with gaps between them; seen from above they are 64 triangles, four
+   to a module. The script draws those triangles again as one closed skin
+   (13,888 triangles) that takes its height from the pillows. Neighbours share
+   the points of their seam and roll down 1 cm to it over the last 2.6 cm. It
+   also turns the two corner modules (below), stands the sofa 3 mm closer to
+   the pit walls, and writes `TEXCOORD_1`, a page of its own for baked light:
+   the whole top as one plan, the skirts in rows beside it, no overlaps.
+4. `optimize-models.mjs`.
+
+The cushions and throw in `pieces/pit_soft.py` were dropped on this exact shape:
+rebuild `furniture.glb` if it changes.
+
 The GLB is quantized. This three.js release reads normalized attributes raw in
 raycasts and precise bounds, so `Environment.ts` expands them to floats on load.
 Label occlusion and the tests depend on that.
@@ -51,11 +64,8 @@ Everything is derived from the model's footprint in `Layout.ts`:
 - Build: floor boards stop at a walnut nosing; walnut walls; carpeted pit floor.
 - `TATAMI`: four flat leather pads (Paulin's own Dune companion module), one
   per Dune column, at seat height along the TV side. They are the step down.
-- Poly Haven's Modern Coffee Table 01 (CC0, concrete and oak, 1.2 × 0.6 ×
-  0.39 m) stands on the tatami, turned so its depth fits inside the 0.7 m pads
-  and clear of the cushions and pit walls, holding the controllers. It replaced
-  a thin round table whose disc overhung the tatami and cut into the TV-side
-  pit wall.
+- A round walnut table (`Pit table`, 62 cm) stands wholly on the tatami, clear of
+  the cushions and the pit walls, holding the controllers.
 - The ASTROWORLD sleeve leans on the tatami against the window-side wall.
 
 Around it: the Graduation rug moved to the window nook beside the reading bench

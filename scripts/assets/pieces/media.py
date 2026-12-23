@@ -1,42 +1,59 @@
 """The TV wall: a long walnut console with tambour doors, and the TV's body."""
 
+import math
+
 
 def console(kit):
     a = kit.Asset("Media console")
     # Slats finer than a light map pixel: their own piece, lit by the air.
     slats = kit.Asset("Tambour doors")
     w, d, h, foot = 3.333, 0.53, 0.4925, 0.085
-    t = 0.022
+    t = 0.024
     z0 = foot
     # A steel plinth, well back.
-    a.box((w - 0.16, d - 0.12, foot), (0, 0.02, foot / 2), "black_metal", 0.002)
-    a.box((w, d, t), (0, 0, h - t / 2), "walnut", 0.003, 3)
-    a.box((w - 2 * t - 0.0006, d - 0.01, t), (0, 0.003, z0 + t / 2), "walnut", 0.002)
+    a.box((w - 0.16, d - 0.12, foot + 0.001), (0, 0.02, (foot + 0.001) / 2), "black_metal", 0.002)
+    # Boards that long are glued up from narrow ones.
+    a.planks(a.box((w, d, t), (0, 0, h - t / 2), "walnut", 0.003, 3, edge=0.006), 4)
+    a.box((w, d - 0.002, t), (0, 0.001, z0 + t / 2), "walnut", 0.003, edge=0.005)
+    low, high = z0 + t, h - t
+    inner, zc = high - low, (high + low) / 2
     for x in (-1, 1):
-        a.box((t, d, h - t - z0), (x * (w / 2 - t / 2), 0, z0 + (h - t - z0) / 2), "walnut", 0.002, grain="z")
-    inner = h - 2 * t - z0
+        a.box((t, d - 0.006, inner + 0.01), (x * (w / 2 - t / 2 - 0.002), 0, zc), "walnut", 0.002, grain="z", edge=0.004)
     for x in (-w / 6, w / 6):
-        a.box((t, d - 0.03, inner), (x, 0.014, z0 + t + inner / 2), "walnut", 0.0015, grain="z")
-    a.box((w - 2 * t, 0.008, inner), (0, d / 2 - 0.012, z0 + t + inner / 2), "walnut_dark", 0)
-    # Tambour doors on two tracks: slats on cloth, with a solid edge to pull.
-    bay = (w - 2 * t) / 3
+        a.box((t, d - 0.07, inner + 0.01), (x, 0.028, zc), "walnut", 0.0015, grain="z", edge=0.003)
+    a.box((w - 2 * t, 0.008, inner), (0, d / 2 - 0.014, zc), "walnut_dark", 0)
+    # The groove the doors run in, top and bottom.
+    for z in (low + 0.001, high - 0.001):
+        a.box((w - 2 * t - 0.004, 0.046, 0.002), (0, -d / 2 + 0.03, z), "matte_black", 0)
+    # Tambour: half-round slats glued side by side on cloth, and a solid edge.
+    bay = (w - 2 * t - 0.004) / 3
     for k in range(3):
-        cx = -w / 2 + t + bay * (k + 0.5)
-        y = -d / 2 + (0.014 if k != 1 else 0.03)
+        cx = -w / 2 + t + 0.002 + bay * (k + 0.5)
+        y = -d / 2 + (0.018 if k != 1 else 0.036)
         width = bay - (0.004 if k != 1 else -0.03)
-        zc, high = z0 + t + inner / 2, inner - 0.006
-        slats.box((width, 0.004, high), (cx, y + 0.009, zc), "felt_black", 0)
+        # They run in the grooves: no gap over them or under.
+        tall = inner + 0.004
+        slats.box((width - 0.06, 0.004, tall), (cx, y + 0.007, zc), "felt_black", 0)
         for side in (-1, 1):
-            a.box((0.034, 0.018, high), (cx + side * (width / 2 - 0.017), y, zc), "walnut", 0.0018, grain="z")
+            a.box((0.034, 0.018, tall), (cx + side * (width / 2 - 0.017), y, zc), "walnut", 0.002, grain="z", edge=0.004)
         run = width - 0.068
         count = round(run / 0.0165)
+        pitch = run / count
         for i in range(count):
-            x = cx - run / 2 + run * (i + 0.5) / count
-            slats.box((run / count - 0.0032, 0.013, high), (x, y + 0.001, zc), "walnut", 0.0028, 1, grain="z")
+            x = cx - run / 2 + pitch * (i + 0.5)
+
+            def round_(u, v, x=x):
+                side = math.cos(math.pi * (1 - u))
+                return x + (pitch / 2 - 0.0008) * side, y + 0.005 - 0.0115 * (1 - side * side) ** 0.42, zc + (v - 0.5) * tall
+
+            slat = slats.sheet(round_, 6, 1, "walnut", (0.0165, tall))
+            # The veneer runs up the slat, not across it.
+            for spot in slat.data.uv_layers["grain"].data:
+                spot.uv = (spot.uv[1], spot.uv[0])
         # A brass finger pull let into the leading edge.
         px = cx + (width / 2 - 0.017) * (1 if k == 0 else -1)
-        a.box((0.013, 0.002, 0.12), (px, y - 0.0092, zc), "brass", 0.0008, grain="z")
-        a.box((0.007, 0.0015, 0.108), (px, y - 0.0102, zc), "matte_black", 0.0005, grain="z")
+        a.box((0.013, 0.003, 0.12), (px, y - 0.0088, zc), "brass_dark", 0.0008, grain="z")
+        a.box((0.007, 0.001, 0.108), (px, y - 0.0103, zc), "matte_black", 0, grain="z")
     return [a.finish(), slats.finish()]
 
 

@@ -32,9 +32,9 @@ THREE.ShaderChunk.tonemapping_pars_fragment =
             vec3 x4 = x2 * x2;
             x = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x
                 + 0.4298 * x2 + 0.1191 * x - 0.00232;
-            x = pow(max(x, vec3(0.0)), vec3(1.18));
+            x = pow(max(x, vec3(0.0)), vec3(1.10));
             float grey = dot(x, vec3(0.2126, 0.7152, 0.0722));
-            x = fromLog * (grey + 1.22 * (x - grey));
+            x = fromLog * (grey + 1.10 * (x - grey));
             return pow(clamp(x, 0.0, 1.0), vec3(2.2));
         }`,
     );
@@ -49,7 +49,7 @@ declare const __DEBUG_TOOLS__: boolean | undefined;
  * - Antialiasing, resolution and shadows follow the quality tier
  *   (Utils/Quality.ts), and the resolution follows the frame-time governor.
  * - The shadow map is redrawn only when something under the key light
- *   moves (Begu, the ball, the curtains), at most every few frames.
+ *   moves (Begu, the ball, the blind), at most every few frames.
  * - Seated at the Mac, the room behind the screen is drawn at a quarter of
  *   the frame rate: the desktop in the screen gets the GPU.
  */
@@ -256,7 +256,8 @@ export default class Renderer {
             // Lights count towards every shader.
             if ((object as THREE.Light).isLight) object.layers.enable(LAYER);
             const { material } = object as THREE.Mesh;
-            if (!material) return;
+            // What a batch draws for it is never drawn itself.
+            if (!material || !(object.layers.mask & 1)) return;
             const { currentProgram } = renderer.properties.get(
                 [material].flat()[0],
             );
@@ -418,7 +419,7 @@ export default class Renderer {
             return true;
         }
         const world = this.application.world;
-        // The curtains, the gold record going up: on every tier.
+        // The blind, the gold record going up: on every tier.
         if (world?.shadowsChanged?.(false)) return true;
         if (
             world?.environment?.baked ||
@@ -489,14 +490,18 @@ export function texturesIn(scene: THREE.Object3D) {
     scene.traverse((object) => {
         const material = (object as THREE.Mesh).material;
         if (!material) return;
-        for (const m of Array.isArray(material) ? material : [material])
-            for (const value of Object.values(m))
+        for (const m of Array.isArray(material) ? material : [material]) {
+            // A shader of our own keeps its pictures in its uniforms.
+            const { uniforms = {} } = m as THREE.ShaderMaterial;
+            const own = Object.values(uniforms).map(({ value }) => value);
+            for (const value of [...Object.values(m), ...own])
                 if (
                     value instanceof THREE.Texture &&
                     value.version > 0 &&
                     (value.image as { width?: number } | undefined)?.width
                 )
                     found.add(value);
+        }
     });
     return [...found];
 }

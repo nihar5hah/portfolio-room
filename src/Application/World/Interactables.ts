@@ -1,3 +1,4 @@
+import { STILL } from '../Utils/StaticBatch';
 import * as THREE from 'three';
 import type { LampSwitch } from './Environment';
 import Application from '../Application';
@@ -122,8 +123,8 @@ export default class Interactables {
                 this.sleeveAlbums.add(album);
                 this.add(object, () => ({
                     label: this.found.has(album)
-                        ? `Found · ${this.found.size}/${this.sleeves}`
-                        : 'A record…',
+                        ? 'Play this record'
+                        : 'A hidden record',
                     run: () => this.find(album),
                 }));
             }
@@ -138,6 +139,16 @@ export default class Interactables {
         label.id = 'object-label';
         label.hidden = true;
         document.body.append(label);
+        /** Put the shown label at a spot, whole on the screen. */
+        const place = (x: number, y: number, touch: boolean) => {
+            const width = label.offsetWidth || 0; // the test's stub has none
+            // Centred above a finger; below and right of a mouse (style.css).
+            const [low, high] = touch
+                ? [width / 2 + 8, innerWidth - width / 2 - 8]
+                : [0, innerWidth - width - 22];
+            label.style.left = `${Math.max(low, Math.min(x, high))}px`;
+            label.style.top = `${touch ? Math.max(60, y) : Math.min(y, innerHeight - 56)}px`;
+        };
 
         // Hover: one raycast per animation frame at most, however fast the
         // mouse reports (gaming mice send hundreds of moves a second).
@@ -154,8 +165,7 @@ export default class Interactables {
             if (hit) {
                 if (label.textContent !== hit.label)
                     label.textContent = hit.label;
-                label.style.left = `${event.clientX}px`;
-                label.style.top = `${event.clientY}px`;
+                place(event.clientX, event.clientY, false);
             }
         };
         document.addEventListener('pointermove', (event) => {
@@ -218,8 +228,11 @@ export default class Interactables {
                 Math.abs(projected.y) > 1
             )
                 return disarm();
-            label.style.left = `${((projected.x + 1) / 2) * innerWidth}px`;
-            label.style.top = `${((1 - projected.y) / 2) * innerHeight}px`;
+            place(
+                ((projected.x + 1) / 2) * innerWidth,
+                ((1 - projected.y) / 2) * innerHeight,
+                true,
+            );
             requestAnimationFrame(follow);
         };
         document.addEventListener('pointerdown', (event) => {
@@ -254,9 +267,8 @@ export default class Interactables {
                 armedFrom.copy(this.app.camera.instance.position);
                 armedAt = performance.now();
                 label.textContent = `${hit.label} · tap again`;
-                label.style.left = `${event.clientX}px`;
-                label.style.top = `${event.clientY}px`;
                 label.hidden = false;
+                place(event.clientX, event.clientY, true);
                 if (first) requestAnimationFrame(follow);
                 return;
             }
@@ -290,6 +302,8 @@ export default class Interactables {
             (event.clientX / innerWidth) * 2 - 1,
             (-event.clientY / innerHeight) * 2 + 1,
         );
+        // Furniture drawn in one go is still clicked piece by piece.
+        this.ray.layers.enable(STILL);
         this.ray.setFromCamera(this.pointer, camera.instance);
         // Nearest hit decides, so a desk in front of the shelf blocks it.
         const hits = this.ray.intersectObjects(this.app.scene.children, true);

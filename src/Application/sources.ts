@@ -49,10 +49,20 @@ const sources: Resource[] = [
         path: 'room/light-things.webp',
         optional: true,
     },
+    // The view from the window (World/WindowView.ts, scripts/view).
+    ...['color', 'suns', 'night', 'depth', 'clouds'].map(
+        (name): Resource => ({
+            name: `view${name[0].toUpperCase()}${name.slice(1)}`,
+            type: 'texture',
+            path: `room/view-${name}.webp`,
+            optional: true,
+            half: name !== 'clouds',
+        }),
+    ),
     {
         name: 'floorboards',
         type: 'texture',
-        path: 'room/floor-walnut.webp',
+        path: 'room/floor-oak.webp',
         optional: true,
         small: true,
     },
@@ -62,8 +72,16 @@ const sources: Resource[] = [
         'walnut-color',
         'walnut-normal',
         'boards-normal',
-        'boards-rough',
         'plaster-normal',
+        'limewash',
+        'oak-color',
+        'oak-normal',
+        'jute-color',
+        'jute-normal',
+        'soil-color',
+        'soil-normal',
+        'foliage-color',
+        'foliage-normal',
         'leather-color',
         'leather-normal',
         'linen-color',
@@ -80,8 +98,10 @@ const sources: Resource[] = [
             type: 'texture',
             path: `room/materials/${name}.webp`,
             optional: true,
-            // The others are 512 px already.
-            small: /^(books|walnut|boards)-/.test(name),
+            // The others are 512 px already, or fine as they are.
+            small: /^(books|walnut-color|boards|oak-color|foliage-color)/.test(
+                name,
+            ),
         }),
     ),
     // Everything built for the room (scripts/assets), and three scans.

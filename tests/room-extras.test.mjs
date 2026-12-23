@@ -284,7 +284,9 @@ test('crease shading is exactly what it was', async () => {
     ]) {
         const before = creasesByName(geometry, radius, 0.5);
         shadeCreases(geometry, radius, 0.5);
-        const after = geometry.getAttribute('color').array;
+        const after = geometry
+            .getAttribute('color')
+            .array.filter((_, i) => i % 4 < 3);
         assert.deepEqual(after, before, name);
         assert.ok(
             after.some((v) => v < 0.9) && after.some((v) => v === 1),
@@ -510,7 +512,7 @@ test('finding every record puts up a gold record and the Graduation Bear', async
     // The plush itself (not the shades' halo sprite).
     const bear = new THREE.Box3();
     reward.bear.traverse((o) => o.isMesh && bear.expandByObject(o, true));
-    assert.ok(Math.abs(bear.min.y - (-3015 + 1420)) < 5, 'sits on the bench');
+    assert.ok(Math.abs(bear.min.y - (-3015 + 1470)) < 5, 'sits on the bench');
     const size = bear.getSize(new THREE.Vector3());
     assert.ok(Math.abs(size.y - 1150) < 5, 'plush sized (about 35 cm)');
     // The packed model's integer vertices are unpacked, so a click lands.

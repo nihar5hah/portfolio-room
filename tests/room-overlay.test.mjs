@@ -325,8 +325,29 @@ test('room labels stay readable over a white wall, and phones never blur the roo
         readable(value('#begu-label', 'color'), pill, 'buttons');
         readable(value('#begu-label span', 'color'), pill, 'Say hi');
     }
-    for (const plain of ['.room-caption p', '.records-found', '.look-hint'])
+    readable(
+        value('.album-controls small', 'color'),
+        value('.album-controls button', 'background').replace(
+            'var(--pill)',
+            pills[1],
+        ),
+        'the album',
+    );
+    for (const plain of [
+        '.room-name',
+        '.room-caption p',
+        '.records-found',
+        '.look-hint',
+    ])
         readable(value(plain, 'color'), value(plain, 'background'), plain);
+
+    // Touch: "Look around" is gone only while already looking around, so it
+    // is there to press again after the Mac.
+    assert.equal(
+        value(".room-controls .look-around[data-on='true']", 'display'),
+        'none',
+    );
+    assert.throws(() => value('.room-controls .look-around', 'display'));
 
     // Every blur sits in the one block for wide screens with a mouse, and
     // not on the low tier.

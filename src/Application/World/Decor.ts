@@ -3,7 +3,7 @@ import Application from '../Application';
 import Husky from './Husky';
 import bus from '../UI/EventBus';
 import { occluded } from '../Utils/Occlusion';
-import { DESK_Z, PIT } from './Layout';
+import { DESK_Z, DOOR, PIT, RUG_AT, SPOTS, WINDOW } from './Layout';
 import NavGrid, { Point } from './NavGrid';
 import Football, { BALL_RADIUS } from './Football';
 /** Face of the back wall (the flag wall), room units. */
@@ -136,7 +136,7 @@ export default class Decor {
             const low =
                 box.max.y < FLOOR + 800 && size.x < 2600 && size.z < 2600;
             const pad = low ? LOW_PAD : PAD;
-            // Big, organic shapes (bean bags, the ottoman, cloth) block their
+            // Big, organic shapes (bean bags, cloth) block their
             // real footprint below his head height, not their bounding box.
             const position = mesh.geometry.getAttribute('position');
             if (size.x * size.z > 1.5e6 && position && position.count > 200) {
@@ -208,15 +208,18 @@ export default class Decor {
             return { x: c.x, z: c.z };
         };
         const free = (p: Point) => this.nav.nearestFree(p) ?? p;
-        const bed = at('Begu bed') ?? { x: -4650, z: 800 + DESK_Z };
+        const bed = at('Begu bed') ?? SPOTS['Begu bed'];
+        const player = SPOTS['Walnut record player'];
+        const bench = SPOTS['Bed bench'];
+        const pair = SPOTS['Entry bench'];
         const shoes = at('Kicked-off Spezial (right)') ?? undefined;
         // Favourite places, each with something to look at.
         const haunts: [Point, Point | null][] = [
             [
-                { x: -14700, z: 6200 },
-                { x: -18000, z: 6200 },
+                { x: -14700, z: WINDOW.z },
+                { x: -18000, z: WINDOW.z },
             ], // by the window
-            [{ x: -11500, z: 6200 }, null], // on the Graduation rug
+            [RUG_AT, null], // on the Graduation rug
             [
                 { x: -6300, z: 10800 },
                 { x: 0, z: 17500 },
@@ -226,36 +229,36 @@ export default class Decor {
                 { x: 0, z: 17500 },
             ], // pit side, TV
             [
-                { x: 8000, z: 2600 },
-                { x: 12500, z: 4500 },
+                { x: bench.x - 1500, z: bench.z - 1000 },
+                { x: 12500, z: bench.z },
             ], // by the bed
             [
                 { x: -600, z: -1300 },
                 { x: -350, z: -4200 },
             ], // by the desk chair
             [
-                { x: -12400, z: -2600 },
-                { x: -12400, z: -6000 },
+                { x: player.x + 600, z: -2800 },
+                { x: player.x, z: -6000 },
             ], // by the record player
             [{ x: -2500, z: 2400 }, null], // middle of the room
             [
-                { x: 12500, z: 15600 },
-                { x: 10000, z: 15300 },
+                { x: pair.x - 2700, z: pair.z - 900 },
+                { x: pair.x - 1000, z: pair.z - 700 },
             ], // by the shoes
         ];
         return {
             bed,
-            bowl: at('Begu bowl') ?? { x: -7000, z: 950 + DESK_Z },
+            bowl: at('Begu bowl') ?? SPOTS['Begu bowl'],
             haunts: haunts.map(([p]) => free(p)),
             looks: haunts.map(([, look]) => look),
             shoes,
             window: {
-                stand: free({ x: -14900, z: 6200 }),
-                look: { x: -18000, z: 6200 },
+                stand: free({ x: -14900, z: WINDOW.z }),
+                look: { x: -18000, z: WINDOW.z },
             },
             door: {
-                stand: free({ x: 15800, z: 12400 }),
-                look: { x: 18000, z: 12400 },
+                stand: free({ x: 15800, z: DOOR.z }),
+                look: { x: 18000, z: DOOR.z },
             },
         };
     }
@@ -496,7 +499,7 @@ export default class Decor {
                 x < 60 ||
                 x > innerWidth - 60 ||
                 y < 70 ||
-                y > innerHeight - 80;
+                y > innerHeight - (innerWidth <= 650 ? 130 : 100);
             // As for the Mac's (Computer.ts), half a beat later: never both
             // in one frame.
             const beat = Math.floor(this.app.time.elapsed / 200 + 0.5);

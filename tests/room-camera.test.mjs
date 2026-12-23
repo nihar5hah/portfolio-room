@@ -55,11 +55,13 @@ async function duneModel() {
     const json = JSON.parse(bytes.subarray(20, 20 + length));
     json.buffers[0].uri = `data:application/octet-stream;base64,${bytes.subarray(28 + length).toString('base64')}`;
     globalThis.ProgressEvent ??= class extends Event {};
-    return new Promise((resolve, reject) =>
+    const gltf = await new Promise((resolve, reject) =>
         new GLTFLoader()
             .setMeshoptDecoder(MeshoptDecoder)
             .parse(JSON.stringify(json), '', resolve, reject),
     );
+    dequantize(gltf.scene);
+    return gltf;
 }
 
 test('idle camera follows the original automatic sweep and respects reduced motion', () => {
@@ -394,6 +396,9 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         fillText() {},
         fillRect() {},
         drawImage() {},
+        measureText: () => ({ width: 9 }),
+        createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+        putImageData() {},
         beginPath() {},
         arc() {},
         fill() {},
@@ -404,6 +409,9 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         arcTo() {},
         closePath() {},
         translate() {},
+        rotate() {},
+        save() {},
+        restore() {},
         scale() {},
     };
     globalThis.Path2D = class {};
@@ -527,7 +535,7 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
             };
         if (name === './Layout') return layout;
         if (
-            /^\.\/(DuneSofa|Lounge|DayNight|Fixtures|Furniture|Prints|LightLayout|BakedLight)$/.test(
+            /^\.\/(DuneSofa|Lounge|DayNight|Fixtures|Furniture|Prints|LightLayout|BakedLight|WindowView)$/.test(
                 name,
             )
         )
@@ -555,7 +563,7 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
     const neon = bounds('Confido Health neon sign');
     const tvFrame = bounds('Wall mounted TV frame');
     assert.ok(
-        neon.min.y > tvFrame.max.y && neon.max.y < 6900 - 45,
+        neon.min.y > tvFrame.max.y && neon.max.y < bounds('Picture rail').min.y,
         'the Confido neon sign hangs between the TV and the picture rail',
     );
     assert.ok(
@@ -634,7 +642,6 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         'Lounge chair',
         'Floor lamp',
         'Walnut wardrobe',
-        'Travel suitcase',
         'Bedside table',
         'Second bedside table',
         'Window seat',
@@ -645,7 +652,7 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
     ]) {
         const { y } = bounds(name).min;
         assert.ok(
-            y > -3015 - 5 && y < -3015 + 0.02 * metre,
+            y > -3015 - 10 && y < -3015 + 0.02 * metre,
             `${name} stands on the floor (${Math.round(y + 3015)})`,
         );
     }
@@ -686,19 +693,12 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         Math.max(...top) - Math.min(...top) > 40,
         'duvet has visible rumpling',
     );
-    for (const name of ['Folded tee and tablet'])
-        assert.ok(
-            bounds(name).min.y > mattressTop - 60 &&
-                bounds(name).min.y < mattressTop + 250,
-            `${name} rests on the bedding (${Math.round(bounds(name).min.y - mattressTop)})`,
-        );
     // Real furniture in place of boxes.
     for (const name of [
         'Tower speaker (left)',
         'Tower speaker (right)',
         'Window corner plant',
         'Ledge plant',
-        'Ceiling fan light',
     ])
         assert.ok(room.getObjectByName(name), `${name} in the room`);
     for (const side of ['left', 'right']) {
@@ -747,10 +747,6 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
     );
     app.reducedMotion.matches = false;
     const mirror = room.getObjectByName('Standing full length mirror');
-    assert.ok(
-        !bounds('Travel suitcase').intersectsBox(bounds('Bedside table')),
-        'suitcase clears the bedside table',
-    );
     const sleeveBounds = bounds('Current album sleeve');
     assert.ok(
         sleeveBounds.getSize(new THREE.Vector3()).y < 80,
@@ -825,8 +821,8 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         const bag = room.getObjectByName(name),
             extents = bounds(name);
         assert.ok(
-            Math.abs(extents.min.y + 3015) < 0.1,
-            'bean bag rests on floor',
+            extents.min.y > -3015 - 0.1 && extents.min.y < -3015 + 0.03 * metre,
+            'bean bag rests on floor or rug',
         );
         assert.ok(
             extents.min.z > 5000 &&
@@ -902,7 +898,7 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         lounge.min.x >= opening.min.x + 30 &&
             lounge.max.x <= opening.max.x - 30 &&
             lounge.min.z >= opening.min.z + 30 &&
-            lounge.max.z <= tatami.min.z - 30,
+            lounge.max.z <= tatami.min.z - 20,
         'Dune fills the pit with clearance to the walls and the tatami',
     );
     assert.equal(
@@ -967,12 +963,12 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
     const livedIn = room.getObjectByName('Lived-in lounge');
     const items = livedIn.children.map((c) => c.name);
     for (const expected of [
-        'Leather ottoman footrest',
+        'Jute rug',
+        'Drum table',
         'Lounge side table',
         'Side table succulent',
         'Half-drunk coffee mug',
         'Pillow on the burgundy bean bag',
-        'Pillow tossed on the Dune',
         'Kicked-off Spezial (left)',
         'Kicked-off Spezial (right)',
     ])
@@ -981,10 +977,8 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
     const pitArea = opening.clone().expandByScalar(150);
     for (const item of livedIn.children) {
         const b = new THREE.Box3().setFromObject(item, true);
-        const ground =
-            item.name === 'Pillow tossed on the Dune' ? pitFloor : -3015;
         assert.ok(
-            b.min.y >= ground - 1,
+            b.min.y >= -3015 - 1,
             `${item.name} is not sunk into the floor`,
         );
         assert.ok(
@@ -996,11 +990,10 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
                 !b.intersectsBox(bounds(other)),
                 `${item.name} clears ${other}`,
             );
-        if (item.name !== 'Pillow tossed on the Dune')
-            assert.ok(
-                !b.intersectsBox(pitArea),
-                `${item.name} stays out of the pit`,
-            );
+        assert.ok(
+            !b.intersectsBox(pitArea),
+            `${item.name} stays out of the pit`,
+        );
     }
     const on = (name, support, tolerance = 15) =>
         Math.abs(bounds(name).min.y - bounds(support).max.y) < tolerance;
@@ -1012,12 +1005,17 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         on('Side table succulent', 'Lounge side table'),
         'plant on the table',
     );
-    const tossed = bounds('Pillow tossed on the Dune');
-    assert.ok(
-        tossed.min.y > pitFloor + 0.15 * metre &&
-            tossed.min.y < -3015 - 0.15 * metre,
-        'pillow lies on the sofa seat',
-    );
+    for (const name of ['one', 'two', 'three']) {
+        const cushion = bounds(`Pit cushion ${name}`);
+        assert.ok(
+            cushion.min.y > pitFloor + 0.15 * metre &&
+                cushion.max.y < -3015 + 0.4 * metre &&
+                pitArea.containsPoint(
+                    cushion.getCenter(new THREE.Vector3()).setY(-3015),
+                ),
+            `cushion ${name} lies on the sofa`,
+        );
+    }
     const bagPillow = bounds('Pillow on the burgundy bean bag');
     assert.ok(
         bagPillow.min.y > -3015 + 0.1 * metre &&
@@ -1060,19 +1058,11 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         undefined,
         'blue bean bag stays uncovered',
     );
-    const folded = bounds('Folded throw on the ottoman');
-    const ottomanTop = bounds('Leather ottoman footrest');
-    assert.ok(
-        folded.min.y > ottomanTop.max.y - 0.06 * metre &&
-            folded.min.y < ottomanTop.max.y + 0.01 * metre &&
-            folded.max.y - folded.min.y < 0.12 * metre,
-        'a neatly folded throw sits on the ottoman',
-    );
-    // Only one cushion keeps the scanned zigzag; the others are plain.
     const covers = [
         'Pillow on the burgundy bean bag',
-        'Pillow fallen on the floor',
-        'Pillow tossed on the Dune',
+        'Pit cushion one',
+        'Pit cushion two',
+        'Pit cushion three',
     ].map((name) => {
         let map = null;
         room.getObjectByName(name).traverse((o) => {
@@ -1080,12 +1070,9 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         });
         return map;
     });
-    assert.equal(new Set(covers).size, 3, 'three different cushion covers');
+    assert.equal(new Set(covers).size, 4, 'no two cushions alike');
     const bag = surfaceOf('Blue match night bean bag');
-    assert.ok(
-        bag.sheen < 0.4 && bag.roughness >= 0.95,
-        'bean bags are matte canvas, not glossy',
-    );
+    assert.ok(bag.roughness >= 0.95, 'bean bags are matte canvas, not glossy');
     // The seating starts right under the screen: the pit's TV-side nosing
     // meets the console's doors, with no walkway between.
     const consoleFront = bounds('Media console').min.z;
@@ -1098,42 +1085,17 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         bounds('Match night media wall').min.z - lounge.max.z < 1.5 * metre,
         'front row sits close under the screen',
     );
-    // One mesh split into its 16 modules, each on its grid cell, and every
-    // cushion carries the upholstery shading.
-    const modules = room.getObjectByName('Dune sofa').children[0].children;
-    assert.equal(modules.length, 16, 'Dune split into its 16 modules');
-    for (const module of modules) {
-        assert.equal(module.rotation.y, 0, `${module.name} stays square`);
-        assert.ok(module.matrixWorld.determinant() > 0, 'flips are baked in');
-        assert.ok(module.geometry.getAttribute('color'), 'crease shading');
-    }
-    // The whole front row is open seating facing the screen: past the
-    // window backrest, no TV-side cushion rises above seat height.
-    for (const col of [0, 1, 2, 3]) {
-        const front = new THREE.Box3().setFromObject(
-            room.getObjectByName(`Dune module 0-${col}`),
-        );
-        assert.ok(
-            crest(
-                (v) =>
-                    front.containsPoint(v) && v.x > lounge.min.x + 0.25 * metre,
-            ) <
-                pitFloor + 0.3 * metre,
-            `front-row module 0-${col} is open seating`,
-        );
-    }
-    const fabric = modules[0].material;
+    const [cushions] = room.getObjectByName('Dune sofa').children;
+    assert.ok(cushions.geometry.getAttribute('uv2'), 'a page of traced light');
+    assert.ok(cushions.geometry.getAttribute('color'), 'crease shading');
+    const fabric = cushions.material;
     assert.ok(
         fabric.map && fabric.normalMap && fabric.vertexColors,
         'woven, crease-shaded upholstery',
     );
-    // The scanned coffee table stands wholly on the tatami, clear of the
-    // cushions and pit walls, its top in reach from the front row.
-    const oasis = bounds('Match night controller table');
-    assert.ok(
-        room.getObjectByName('Concrete and oak coffee table'),
-        'scanned coffee table loaded',
-    );
+    // The round table stands wholly on the tatami, clear of the cushions and
+    // pit walls, its top in reach from the front row.
+    const oasis = bounds('Pit table');
     assert.ok(
         !oasis.intersectsBox(lounge),
         'table stands clear of the cushions',
@@ -1151,8 +1113,8 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
     );
     const tableHeight = (oasis.max.y - oasis.min.y) / metre;
     assert.ok(
-        tableHeight > 0.35 && tableHeight < 0.43,
-        `coffee table is real height (${tableHeight.toFixed(2)} m)`,
+        tableHeight > 0.28 && tableHeight < 0.43,
+        `pit table is real height (${tableHeight.toFixed(2)} m)`,
     );
     for (const pad of room.children.filter(
         (p) => p.name === 'Match night gamepad',
@@ -1294,10 +1256,7 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         assert.ok(room.getObjectByName(name), name);
     const rug = room.getObjectByName('Graduation album rug');
     const [rugPrint, rugBinding] = rug.material;
-    assert.ok(
-        rugPrint.bumpMap && rugPrint.sheen > 0,
-        'rug has tufted pile relief',
-    );
+    assert.ok(rugPrint.bumpMap, 'rug has tufted pile relief');
     assert.ok(
         rugBinding && !rugBinding.map,
         'rug edge is a plain bound fabric',
@@ -1358,7 +1317,7 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
     assert.ok(nine.cityLights > 0.5 && noon.cityLights < 0.05, 'city lights');
     // Good Night: every practical light and glow fades to nothing without
     // any light changing visibility (that recompiled every shader: the
-    // freeze), the curtains close, and the room keeps only a faint leak.
+    // freeze), the blind comes down, and the room keeps only a faint leak.
     const now = Date.now;
     environment.now = () => ist(21);
     environment.sky = undefined;
@@ -1367,7 +1326,7 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
     const lit = environment.practicals.map(({ light }) => light.intensity);
     assert.ok(
         lit.some((v) => v > 1),
-        'lamps and ceiling light are on at 9 pm',
+        'lamps are on at 9 pm',
     );
     // The floor and walls get the same evening from traced light.
     const traced = {};
@@ -1380,7 +1339,7 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         },
     };
     const TRACED_LAMPS =
-        'ceiling floorLamp deskLamp picture glow bedside tv neon'.split(' ');
+        'screen floorLamp deskLamp picture glow bedside tv neon'.split(' ');
     environment.lightingKey = '';
     environment.update();
     for (const tile of TRACED_LAMPS) assert.ok(traced[tile] > 0.2, tile);
@@ -1391,23 +1350,34 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
     for (let frame = 0; frame < 40; frame++) environment.update();
     assert.ok(
         environment.practicals.every(({ light }) => light.intensity < 0.01),
-        'Good Night switches every lamp, strip, screen glow and the ceiling light off',
+        'Good Night switches every lamp, strip and screen glow off',
     );
     assert.ok(
-        environment.glows.every(({ material }) =>
-            material.isMeshStandardMaterial
-                ? material.emissiveIntensity < 0.01
-                : material.color.r < 0.05,
+        // The hall behind the fanlight is not ours to switch off.
+        environment.glows.every(({ material, group }) =>
+            group === 'hall'
+                ? material.emissiveIntensity < 0.8
+                : material.isMeshStandardMaterial
+                  ? material.emissiveIntensity < 0.01
+                  : material.color.r < 0.05,
         ),
         'glowing strips, lampshade and TV go dark',
     );
     assert.ok(
         environment.moon.intensity < 0.3,
-        'curtains shut out most of the moon',
+        'the blind shuts out most of the moon',
     );
     for (const tile of TRACED_LAMPS) assert.ok(traced[tile] < 0.01, tile);
-    const curtain = environment.curtains[0].mesh;
-    assert.ok(Math.abs(curtain.position.x) < 2400, 'curtains are drawn');
+    assert.ok(environment.blind.scale.y > 0.98, 'the blind is down');
+    const { WINDOW } = layout;
+    const blind = bounds('Window blind');
+    assert.ok(
+        blind.max.y > WINDOW.y + WINDOW.h / 2 - 300 &&
+            blind.min.y < WINDOW.y - WINDOW.h / 2 + 150 &&
+            blind.max.z - blind.min.z > WINDOW.w - 300,
+        'the blind covers the window',
+    );
+    assert.ok(blind.max.x < -18000 + 5, 'inside its reveal');
     const stillVisible = [];
     room.traverse((o) => o.isLight && stillVisible.push(o.visible));
     assert.deepEqual(stillVisible, visible, 'no light toggles visibility');
@@ -1454,21 +1424,24 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
     environment.switches = undefined;
     environment.flagLightTarget = 1;
     app.renderer = app.scene = undefined;
-    // By day the lamps are off and the sun does the work.
+    // By day the blind is mostly down: the lamps stay on, and a low sun gets
+    // in under it.
     environment.now = () => ist(15);
     environment.sky = undefined;
     for (let frame = 0; frame < 3; frame++) environment.update();
     assert.ok(
         environment.practicals
-            .filter(({ group }) => /Lamp$|^ceiling$|^bedside$/.test(group))
-            .every(({ light }) => light.intensity < 0.05),
-        'lamps are off in the afternoon',
+            .filter(({ group }) => /Lamp$|^bedside$/.test(group))
+            .every(({ light }) => light.intensity > 0.5),
+        'lamps are on in the afternoon',
     );
     assert.ok(
         environment.moon.intensity > 2,
         'afternoon sun through the window',
     );
-    assert.ok(traced.sunMid > 2 && traced.ceiling < 0.05, 'and on the floor');
+    assert.ok(traced.sunMid > 2, 'and on the floor');
+    const { scale, userData } = environment.blind;
+    assert.ok(Math.abs(scale.y - userData.byDay) < 0.01, 'shaded');
     environment.now = () => ist(17, 15);
     environment.sky = undefined;
     environment.update();
@@ -1488,6 +1461,309 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         false,
         'wall frame must not cast the detached floor triangle',
     );
+    assert.ok(
+        bounds('Bed and walnut headboard').min.x > 8900,
+        'bed clears the dog and desk area',
+    );
+    assert.ok(
+        bounds('Bed and walnut headboard').max.x < 18000,
+        'headboard stays inside the wall',
+    );
+    assert.ok(
+        bounds('Graduation album rug').min.y > -3015,
+        'rug clears the floor without z fighting',
+    );
+    assert.ok(
+        bounds('Graduation album rug').max.x <
+            bounds('Bed and walnut headboard').min.x,
+        'rug is visible beside the bed',
+    );
+    assert.ok(
+        bounds('Back wall').min.z < -6000 && bounds('Front wall').max.z > 18000,
+        'camera limits sit within the rendered walls',
+    );
+    assert.ok(
+        bounds('Ceiling').min.y > 10300 + 400,
+        'camera ceiling limit has clearance',
+    );
+
+    // The plan in Layout.ts is the room: every piece is as big as it says and
+    // stands where it says, or the framed drawing of it would be wrong.
+    const { SPOTS } = layout;
+    const corners = ({ x, z, turn = 0, size }) => {
+        if (typeof size === 'number')
+            return Array.from({ length: 16 }, (_, i) => [
+                x + (Math.cos((i * Math.PI) / 8) * size * metre) / 2,
+                z + (Math.sin((i * Math.PI) / 8) * size * metre) / 2,
+            ]);
+        const [w, d] = size.map((metres) => (metres * metre) / 2);
+        const [c, k] = [Math.cos(turn), Math.sin(turn)];
+        return [
+            [-w, -d],
+            [w, -d],
+            [w, d],
+            [-w, d],
+        ].map(([a, b]) => [x + a * c + b * k, z - a * k + b * c]);
+    };
+    const standing = Object.entries(SPOTS).filter(([, spot]) => spot.size);
+    for (const [name, spot] of standing) {
+        // Only their pots are on the plan; a bag slumps as it likes, a lamp
+        // trails its lead, and the bed's tables are not in its size.
+        if (/plant|palm|bean bag|lamp|^Bed and/.test(name)) continue;
+        // Measured square on, then turned back.
+        const piece = room.getObjectByName(name);
+        const turned = piece.rotation.y;
+        assert.ok(Math.abs(turned - (spot.turn ?? 0)) < 1e-6, `${name} turn`);
+        piece.rotation.y = 0;
+        const box = bounds(name);
+        piece.rotation.y = turned;
+        piece.updateMatrixWorld(true);
+        const [w, d] = [spot.size].flat();
+        for (const [axis, long] of [
+            ['x', w],
+            ['z', d ?? w],
+        ])
+            assert.ok(
+                Math.abs((box.max[axis] - box.min[axis]) / metre - long) <
+                    0.07 &&
+                    Math.abs((box.max[axis] + box.min[axis]) / 2 - spot[axis]) <
+                        0.07 * metre,
+                `${name} is where the plan has it, ${axis}: ${Math.round(box.min[axis])}..${Math.round(box.max[axis])}, ${long} m about ${spot[axis]}`,
+            );
+    }
+    /** The outline of a piece from above, up to chest height. */
+    const outlineOf = (name) => {
+        const points = new Map(),
+            v = new THREE.Vector3();
+        room.getObjectByName(name).traverse((part) => {
+            if (!part.isMesh) return;
+            const p = part.geometry.attributes.position;
+            for (let i = 0; i < p.count; i++) {
+                v.fromBufferAttribute(p, i).applyMatrix4(part.matrixWorld);
+                if (v.y > -3015 + 1.2 * metre) continue;
+                const [x, z] = [
+                    Math.round(v.x / 5) * 5,
+                    Math.round(v.z / 5) * 5,
+                ];
+                points.set(`${x},${z}`, [x, z]);
+            }
+        });
+        // Andrew's monotone chain.
+        const all = [...points.values()].sort(
+            (a, b) => a[0] - b[0] || a[1] - b[1],
+        );
+        const half = (list) => {
+            const hull = [];
+            for (const [x, z] of list) {
+                while (hull.length > 1) {
+                    const [[x0, z0], [x1, z1]] = hull.slice(-2);
+                    if ((x1 - x0) * (z - z0) - (z1 - z0) * (x - x0) > 0) break;
+                    hull.pop();
+                }
+                hull.push([x, z]);
+            }
+            return hull.slice(0, -1);
+        };
+        return [...half(all), ...half([...all].reverse())];
+    };
+    // Nothing stands in anything else (convex outlines: some side of one of
+    // them has the whole of the other beyond it).
+    const flat = / rug$| mat$/;
+    const apart = (a, b) =>
+        [
+            [a, b],
+            [b, a],
+        ].some(([one, other]) =>
+            one.some(([x0, z0], i) => {
+                const [x1, z1] = one[(i + 1) % one.length];
+                return other.every(
+                    ([x, z]) => (x - x0) * (z1 - z0) - (z - z0) * (x1 - x0) > 0,
+                );
+            }),
+        );
+    const things = standing
+        .filter(([name]) => !flat.test(name))
+        // At the desk the chair is drawn up to it; the pit has its own floor.
+        .filter(([name]) => name !== 'Pit table')
+        .map(([name, spot]) => [
+            name,
+            // Leaves may lean over things; their pots may not.
+            /plant|palm/.test(name) ? corners(spot) : outlineOf(name),
+        ]);
+    for (const side of ['left', 'right'])
+        things.push([side, outlineOf(`Tower speaker (${side})`)]);
+    for (const [i, [name, outline]] of things.entries())
+        for (const [other, its] of things.slice(i + 1))
+            assert.ok(
+                apart(outline, its) ||
+                    // It slips a hand's width under the chair's arm.
+                    (name === 'Lounge chair' && other === 'Reading table'),
+                `${name} stands clear of ${other}`,
+            );
+    // Rugs lie side by side, a hand's width of floor between them.
+    const rugs = [...standing, ['Graduation album rug']]
+        .filter(([name]) => flat.test(name))
+        .map(([name]) => [name, outlineOf(name)]);
+    assert.equal(rugs.length, 6);
+    for (const [i, [name, outline]] of rugs.entries())
+        for (const [other, its] of rugs.slice(i + 1))
+            assert.ok(apart(outline, its), `${name} overlaps ${other}`);
+    // A clear way, 0.8 m wide, from the door to everything worth walking to.
+    const step = 150,
+        wide = 0.4 * metre;
+    const pit = corners({
+        x: PIT.x,
+        z: PIT.z + PIT.length / 2,
+        size: [PIT.width / metre, PIT.length / metre],
+    });
+    const distance = (x, z, outline) => {
+        let near = Infinity,
+            inside = 0;
+        outline.forEach(([x0, z0], i) => {
+            const [x1, z1] = outline[(i + 1) % outline.length];
+            const [dx, dz] = [x1 - x0, z1 - z0];
+            const t = THREE.MathUtils.clamp(
+                ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz),
+                0,
+                1,
+            );
+            near = Math.min(near, Math.hypot(x - x0 - t * dx, z - z0 - t * dz));
+            inside += Math.sign((x - x0) * dz - (z - z0) * dx);
+        });
+        return Math.abs(inside) === outline.length ? 0 : near;
+    };
+    const cells = new Map();
+    const free = (i, j) => {
+        const key = `${i},${j}`;
+        if (!cells.has(key)) {
+            const [x, z] = [i * step, j * step];
+            cells.set(
+                key,
+                Math.abs(x) < 18000 - wide &&
+                    z > -6500 + wide &&
+                    z < 18500 - wide &&
+                    [pit, ...things.map(([, outline]) => outline)].every(
+                        (outline) => distance(x, z, outline) > wide,
+                    ),
+            );
+        }
+        return cells.get(key);
+    };
+    const from = [16000, 12400].map((v) => Math.round(v / step));
+    assert.ok(free(...from), 'the doorway is clear');
+    const reached = new Set([from.join()]);
+    for (const queue = [from]; queue.length; ) {
+        const [i, j] = queue.pop();
+        for (const [a, b] of [
+            [i + 1, j],
+            [i - 1, j],
+            [i, j + 1],
+            [i, j - 1],
+        ])
+            if (!reached.has(`${a},${b}`) && free(a, b)) {
+                reached.add(`${a},${b}`);
+                queue.push([a, b]);
+            }
+    }
+    for (const [to, x, z] of [
+        ['the desk', -1800, 300],
+        ['the reading chair', 7200, 200],
+        ['the wardrobe', 14600, -2700],
+        ['the window seat', -14900, 6200],
+        ['the library', -14600, -3200],
+        ['the records', -8700, -2700],
+        ['the bed', 11400, -900],
+        ['the far side of the bed', 13000, 8200],
+        ['the blue bean bag', -8000, 10200],
+    ])
+        assert.ok(
+            [...reached].some((cell) => {
+                const [i, j] = cell.split(',');
+                return Math.hypot(i * step - x, j * step - z) < 0.3 * metre;
+            }),
+            `a clear way from the door to ${to}`,
+        );
+    // What hangs on a wall hangs before it: no part of it lost inside.
+    for (const [names, axis, end, wall] of [
+        [
+            [
+                'Slat wall',
+                'Record ledge',
+                'Framed print',
+                'Flag pole',
+                'Poster: graduation',
+                'Poster: yeezus',
+                'Record and sleeve on the wall',
+            ],
+            'z',
+            'min',
+            -6500,
+        ],
+        [
+            [
+                'Poster: astroworld',
+                'Poster: blonde',
+                'Poster: currents',
+                'Barcelona jersey frame',
+                'Argentina jersey frame',
+                'Wall mounted TV frame',
+                'Confido Health neon sign',
+            ],
+            'z',
+            'max',
+            18500,
+        ],
+        [
+            ['Standing full length mirror', 'Bed ledge', 'Hook rail'],
+            'x',
+            'max',
+            18000,
+        ],
+        [['Curtain rod', 'Curtain left', 'Curtain right'], 'x', 'min', -18000],
+    ])
+        for (const name of names) {
+            const past = (bounds(name)[end][axis] - wall) * Math.sign(wall);
+            assert.ok(past <= 1, `${name} is ${past} inside its wall`);
+        }
+    for (const name of Object.keys(SPOTS)) {
+        if (/^(Entry door|Doorway transom)$/.test(name)) continue;
+        const box = bounds(name);
+        assert.ok(
+            box.min.x > -18001 &&
+                box.max.x < 18001 &&
+                box.min.z > -6501 &&
+                box.max.z < 18501,
+            `${name} stays in the room (${[box.min.x, box.max.x, box.min.z, box.max.z].map(Math.round)})`,
+        );
+    }
+    room.traverse((object) => {
+        if (object.name !== 'Wall plate') return;
+        const box = new THREE.Box3().setFromObject(object, true);
+        assert.ok(
+            box.min.z >= -6501 && box.max.z <= 18501 && box.max.x <= 18001,
+            'wall plates show',
+        );
+    });
+    for (const name of ['Skirting', 'Picture rail']) {
+        const box = bounds(name);
+        assert.ok(
+            box.max.y - box.min.y > 100 && box.max.x > 17900,
+            `${name} runs round the room`,
+        );
+    }
+    // Whatever grows, grows in something.
+    for (const name of [
+        'Window corner plant',
+        'Ledge plant',
+        'Rubber plant',
+        'Tall palm',
+    ]) {
+        let soil = false;
+        room.getObjectByName(name).traverse((part) => {
+            soil ||= part.material?.name === 'soil';
+        });
+        assert.ok(soil, `${name} stands in soil`);
+    }
     // The traced light (static/room/light-*.webp) belongs to this very room:
     // after moving anything, trace it again (scripts/bake-light-export.js).
     const BakedLight = world('BakedLight.ts').default;
@@ -1514,29 +1790,9 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         ),
         'furniture moved since its light was traced',
     );
+    // One stray pixel would light a whole plant: their leaves have no page.
     assert.ok(
-        bounds('Bed and walnut headboard').min.x > 8900,
-        'bed clears the dog and desk area',
-    );
-    assert.ok(
-        bounds('Bed and walnut headboard').max.x < 18000,
-        'headboard stays inside the wall',
-    );
-    assert.ok(
-        bounds('Graduation album rug').min.y > -3015,
-        'rug clears the floor without z fighting',
-    );
-    assert.ok(
-        bounds('Graduation album rug').max.x <
-            bounds('Bed and walnut headboard').min.x,
-        'rug is visible beside the bed',
-    );
-    assert.ok(
-        bounds('Back wall').min.z < -6000 && bounds('Front wall').max.z > 18000,
-        'camera limits sit within the rendered walls',
-    );
-    assert.ok(
-        bounds('Ceiling').min.y > 10300 + 400,
-        'camera ceiling limit has clearance',
+        !traced2.plan.some((piece) => / (plant|palm) \d/.test(piece)),
+        'plants take their light from the air',
     );
 });

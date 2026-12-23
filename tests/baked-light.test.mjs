@@ -60,20 +60,25 @@ test('the site and the bake scripts agree on where everything is', () => {
         read('scripts/assets/kit.py').match(/^DENSITY = (\d+)$/m)[1],
         '80',
     );
-    // The shipped pictures: VP8 frame header, 14-bit width and height.
-    for (const [name, sheet, columns, rows] of [
-        ['room', ROOM, 3, 4],
-        ['things', THINGS, 4, 3],
+    // The shipped pictures: 14-bit width and height after the frame header. The
+    // room's is lossless (VP8L): its 16 bits lie across two channels.
+    for (const [name, sheet, columns, rows, frame] of [
+        ['room', ROOM, 3, 4, 'VP8L'],
+        ['things', THINGS, 4, 3, 'VP8 '],
     ]) {
         const file = fs.readFileSync(
             new URL(`../static/room/light-${name}.webp`, import.meta.url),
         );
-        const at = file.indexOf('VP8 ') + 14;
+        const at = file.indexOf(frame);
+        assert.ok(at > 0, `${name} is ${frame}`);
+        const bits =
+            frame === 'VP8L'
+                ? file.readUInt32LE(at + 9)
+                : file.readUInt32LE(at + 14);
+        const more = frame === 'VP8L' ? 1 : 0;
+        const second = frame === 'VP8L' ? 14 : 16;
         assert.deepEqual(
-            [
-                file.readUInt16LE(at) & 0x3fff,
-                file.readUInt16LE(at + 2) & 0x3fff,
-            ],
+            [(bits & 0x3fff) + more, ((bits >>> second) & 0x3fff) + more],
             [columns * sheet.width, rows * sheet.height],
             name,
         );
@@ -203,7 +208,7 @@ test('every surface takes its light from the traced maps and nothing else', () =
     const rail = add({ shell: 'trim' });
     const desk = add({ page: 'uv2' });
     const ball = add({});
-    const cloth = add({}, new THREE.MeshPhysicalMaterial({ sheen: 1 }));
+    const cloth = add({}, new THREE.MeshStandardMaterial());
     const nested = add({ page: 'uv2' });
     desk.add(nested);
     baked.furnish(room);
@@ -230,15 +235,15 @@ test('every surface takes its light from the traced maps and nothing else', () =
         'texture2D',
         'bakedAir',
     ]);
-    // Only varnished boards mirror the window; only cloth has no glints.
+    // Only varnished boards mirror the window.
     const has = (mesh, text) =>
         compile(mesh.material).fragmentShader.includes(text);
     assert.ok(has(floor, 'bakedReflections(vBakedAt'));
     assert.ok(!has(wall, 'bakedReflections(vBakedAt'));
+    // Matt paint and cloth share the shiny shader, and skip them as it runs.
     assert.ok(
-        has(desk, 'bakedLampLight[i]') && !has(cloth, 'bakedLampLight[i]'),
+        has(desk, 'bakedLampLight[i]') && has(cloth, 'bakedLampLight[i]'),
     );
-    // Matt paint shares the shiny shader, and skips them as it runs.
     assert.match(
         compile(desk.material).fragmentShader,
         /#ifndef USE_ROUGHNESSMAP\s+if \(roughness < 0\.9\)\s+#endif\s+\{\s+vec3 bakedGrey/,
@@ -252,9 +257,7 @@ test('every surface takes its light from the traced maps and nothing else', () =
     assert.equal(baked.plan.length, 2);
     const span = (mesh, axis) => {
         const { page } = mesh.geometry.attributes;
-        const at = Array.from({ length: page.count }, (_, i) =>
-            page[axis](i),
-        );
+        const at = Array.from({ length: page.count }, (_, i) => page[axis](i));
         return [Math.min(...at), Math.max(...at)];
     };
     assert.ok(
@@ -375,8 +378,121 @@ test('lamps that are off are skipped, but never the tile kept as alpha', () => {
     create().apply(mesh, 'air');
     assert.match(
         compile(mesh.material).fragmentShader,
-        /if \(max\(arrives\.r, max\(arrives\.g, arrives\.b\)\) <= 0\.0\) continue;/,
+        /if \(dot\(arrives, bakedGrey\) \* bakedKeen <= bakedHere\) continue;/,
     );
+});
+
+test('three.js still words its reflections as the shader expects', () => {
+    const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(),
+        new THREE.MeshStandardMaterial(),
+    );
+    create().apply(mesh, 'air');
+    const { fragmentShader } = compile(mesh.material);
+    assert.match(
+        fragmentShader,
+        /if \(bakedMatt < 1\.0\) radiance = mix\(getIBL/,
+    );
+    assert.ok(!fragmentShader.includes('iblIrradiance += getIBLIrradiance('));
+});
+
+test('scans with different pictures share one shader; the rest keep theirs', () => {
+    const picture = () => new THREE.Texture();
+    const scan = (settings) => {
+        const mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(),
+            new THREE.MeshStandardMaterial(settings),
+        );
+        create().apply(mesh, 'air');
+        const { map, normalMap, roughnessMap, metalnessMap, emissiveMap } =
+            mesh.material;
+        return [map, normalMap, roughnessMap, metalnessMap, emissiveMap].map(
+            Boolean,
+        );
+    };
+    const full = Array(5).fill(true);
+    assert.deepEqual(scan({ normalMap: picture() }), full);
+    assert.deepEqual(scan({ map: picture(), roughnessMap: picture() }), full);
+    // Glass, and plain colours, are other shaders whatever they carry.
+    assert.ok(
+        scan({ normalMap: picture(), transparent: true }).includes(false),
+    );
+    assert.ok(scan({ map: picture() }).includes(false));
+});
+
+test('16 bits of light come back from two channels, only for the room', () => {
+    const source = (sheet) =>
+        create().scenes[sheet].children[0].material.fragmentShader;
+    const [, high, low, whole] = source('room')
+        .match(/\.rg, vec2\(([\d.]+), ([\d.]+)\) \/ ([\d.]+)\)/)
+        .map(Number);
+    // bake-light-pack.py: the high byte in red, the low one in green.
+    for (const code of [0, 1, 255, 256, 40000, 65535])
+        assert.ok(
+            Math.abs(
+                (((code >> 8) / 255) * high + ((code & 255) / 255) * low) /
+                    whole -
+                    code / 65535,
+            ) < 1e-9,
+        );
+    assert.doesNotMatch(source('things'), /\.rg/);
+});
+
+test('what glows has no page of light, switched on or not', () => {
+    const baked = create();
+    const lamp = new THREE.Group();
+    lamp.userData.page = 'uv2';
+    for (const emissive of ['#000000', '#ffd9a0']) {
+        const mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(3300, 3300, 3300),
+            new THREE.MeshStandardMaterial({ emissive, emissiveIntensity: 0 }),
+        );
+        mesh.geometry.setAttribute('uv2', mesh.geometry.attributes.uv);
+        lamp.add(mesh);
+    }
+    baked.furnish(lamp);
+    assert.deepEqual(
+        lamp.children.map((mesh) => !!mesh.geometry.attributes.page),
+        [true, false],
+    );
+});
+
+test('a scan whose cloth repeats takes the air, not a page', () => {
+    const baked = create();
+    const scan = (repeat) => {
+        const object = new THREE.Group();
+        object.userData.page = 'uv';
+        const mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(3300, 3300, 3300),
+            new THREE.MeshStandardMaterial(),
+        );
+        const { uv } = mesh.geometry.attributes;
+        for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * repeat);
+        object.add(mesh);
+        baked.furnish(object);
+        return !!mesh.geometry.attributes.page;
+    };
+    assert.deepEqual([scan(1), scan(3)], [true, false]);
+});
+
+test('boards have a tone each, and limewash is read on walls alone', () => {
+    const baked = create();
+    baked.clouds(new THREE.Texture());
+    const dressed = (source, varnish) => {
+        const material = new THREE.MeshStandardMaterial({
+            map: new THREE.Texture(),
+            roughnessMap: new THREE.Texture(),
+        });
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(), material);
+        baked.apply(mesh, source, varnish);
+        return compile(material).fragmentShader;
+    };
+    const [floor, wall] = [dressed('floor', true), dressed('walls', false)];
+    assert.match(floor, /const float joints\[9\]/);
+    assert.match(floor, /sampledDiffuseColor\.g \/ bakedGrain/);
+    assert.doesNotMatch(floor, /texture2D\(bakedClouds/);
+    assert.match(wall, /texture2D\(bakedClouds/);
+    assert.doesNotMatch(wall, /joints/);
 });
 
 test('a material shared by two kinds of surface is split, hooks and all', () => {

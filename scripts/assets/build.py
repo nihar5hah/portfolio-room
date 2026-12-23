@@ -6,8 +6,10 @@
 `piece` is a file in scripts/assets/pieces; none means all of them.
 """
 
+import contextlib
 import importlib
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -36,6 +38,21 @@ def gpu():
     for device in cycles.devices:
         device.use = device.type != "CPU"
     scene.cycles.device = "GPU"
+
+
+@contextlib.contextmanager
+def quiet():
+    """Blender reports every sample and file from C, past sys.stdout."""
+    sys.stdout.flush()
+    kept, hole = os.dup(1), os.open(os.devnull, os.O_WRONLY)
+    os.dup2(hole, 1)
+    try:
+        yield
+    finally:
+        sys.stdout.flush()
+        os.dup2(kept, 1)
+        os.close(kept)
+        os.close(hole)
 
 
 def picture(assets, path, turn=-0.6, lift=0.35):
@@ -78,13 +95,14 @@ def picture(assets, path, turn=-0.6, lift=0.35):
     camera.rotation_euler = (middle - camera.location).to_track_quat("-Z", "Y").to_euler()
     scene.render.engine = "CYCLES"
     gpu()
-    scene.cycles.samples = 72
+    scene.cycles.samples = 48
     scene.cycles.use_denoising = True
     scene.view_settings.view_transform = "AgX"
-    scene.render.resolution_x, scene.render.resolution_y = 1100, 820
+    scene.render.resolution_x, scene.render.resolution_y = 900, 670
     scene.render.image_settings.file_format = "JPEG"
     scene.render.filepath = str(path)
-    bpy.ops.render.render(write_still=True)
+    with quiet():
+        bpy.ops.render.render(write_still=True)
 
 
 def plain():
@@ -143,4 +161,6 @@ if mode == "export":
     bpy.ops.export_scene.gltf(
         filepath=str(Path(target).resolve()), use_selection=True, export_apply=True,
         export_animations=False, export_yup=True, export_tangents=False,
+        # The tone (kit.TONE), which no material uses once they are only names.
+        export_vertex_color="ACTIVE", export_all_vertex_colors=False,
     )  # fmt: skip

@@ -12,7 +12,7 @@ const shade = (mesh: THREE.Mesh) => {
 };
 
 /**
- * A round wall clock: a black steel rim, a warm cream dial with minute
+ * A round wall clock: a black steel rim, a dark dial with minute
  * ticks, hour bars and numerals, and three hands on a brass cap. Faces +Z.
  * `set(hours)` turns the hands to a time given as hours since midnight
  * (fractional; the second hand ticks and settles like a quartz movement).
@@ -61,10 +61,10 @@ export function wallClock(radius = 760) {
     canvas.width = canvas.height = 1024;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-        ctx.fillStyle = '#ece4d3';
+        ctx.fillStyle = '#16181c';
         ctx.fillRect(0, 0, 1024, 1024);
-        ctx.fillStyle = '#1d1f23';
-        ctx.strokeStyle = '#1d1f23';
+        ctx.fillStyle = '#d8d2c4';
+        ctx.strokeStyle = '#d8d2c4';
         for (let i = 0; i < 60; i++) {
             const a = (i / 60) * Math.PI * 2;
             const hour = i % 5 === 0;
@@ -88,7 +88,7 @@ export function wallClock(radius = 760) {
             );
         }
         ctx.font = '600 34px -apple-system, Helvetica, Arial, sans-serif';
-        ctx.fillStyle = '#6d5c45';
+        ctx.fillStyle = '#a08f70';
         ctx.fillText('BENGALURU', 512, 330);
         ctx.font = '500 28px -apple-system, Helvetica, Arial, sans-serif';
         ctx.fillText('IST · UTC+5:30', 512, 700);
@@ -135,7 +135,7 @@ export function wallClock(radius = 760) {
         return pivot;
     };
     const ink = new THREE.MeshStandardMaterial({
-        color: '#141518',
+        color: '#d8d2c4',
         roughness: 0.5,
     });
     const garnet = new THREE.MeshStandardMaterial({

@@ -13,6 +13,8 @@ type TextureResource = {
     lazy?: boolean;
     /** Has a 512 px copy, `-512.webp`, for the low tier (scripts/small-textures.sh). */
     small?: boolean;
+    /** Has a smaller copy, `-half.webp`, for phones and the low tier (scripts/view). */
+    half?: boolean;
 };
 
 type CubeTextureResource = {

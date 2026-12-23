@@ -3,6 +3,7 @@ import bus from '../UI/EventBus';
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import assetUrl from '../Utils/assetUrl';
 import { dequantize } from '../Utils/Dequantize';
+import { SPOTS } from './Layout';
 
 /**
  * The reward for finding every hidden record sleeve: a framed gold record
@@ -280,7 +281,11 @@ export default class RecordsReward {
         this.complete = true;
         this.plaque = goldRecord(total);
         // It takes the place of the framed plan of the room.
-        this.plaque.position.set(7600, FLOOR + 5810, BACK + 4);
+        this.plaque.position.set(
+            SPOTS['Framed print'].x,
+            FLOOR + 5810,
+            BACK + 4,
+        );
         const plan = this.room.getObjectByName('Framed print');
         if (plan) plan.visible = false;
         // The room converts every material's colour to linear once, at load
@@ -315,7 +320,7 @@ export default class RecordsReward {
     showBear(model: THREE.Object3D, animate: boolean) {
         this.bear = graduationBear(model);
         // On the window bench's cushion, turned to the room.
-        this.bear.position.set(-16900, FLOOR + 1420, 5700);
+        this.bear.position.set(-16900, FLOOR + 1470, 5700);
         this.bear.rotation.y = Math.PI / 2 - 0.3;
         // Before the glow: the room may swap his materials for simpler ones.
         this.onShow(null, this.bear);

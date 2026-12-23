@@ -1,3 +1,4 @@
+import { STILL } from '../Utils/StaticBatch';
 import * as THREE from 'three';
 import Application from '../Application';
 import Sizes from '../Utils/Sizes';
@@ -252,7 +253,8 @@ export default class Camera extends EventEmitter {
                         15500,
                     );
                 UIEventBus.dispatch('freeCamToggle', true);
-                this.orbitControls.autoRotate = true;
+                this.orbitControls.autoRotate =
+                    !this.application.reducedMotion.matches;
                 this.orbitControls.autoRotateSpeed = -0.35;
                 this.orbitControls.addEventListener('start', () => {
                     this.orbitControls.autoRotate = false;
@@ -335,6 +337,7 @@ export default class Camera extends EventEmitter {
             -((event.clientY - rect.top) / rect.height) * 2 + 1,
         );
         const ray = new THREE.Raycaster();
+        ray.layers.enable(STILL);
         ray.setFromCamera(ndc, this.instance);
         const shown = (o: THREE.Object3D | null): boolean =>
             !o || (o.visible && shown(o.parent));

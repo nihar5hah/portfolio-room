@@ -1,5 +1,5 @@
 """Objects for the desk and reading corner. Dimensions in metres."""
-from math import sin, cos, pi
+from math import sin, cos, pi, tau
 
 
 def build(kit):
@@ -39,17 +39,30 @@ def build(kit):
     pencil.cylinder(.0034,.004,(-.083,0,.004),"linen_sand",.0005,"x",16)
 
     plant = kit.Asset("Desk plant")
-    plant.lathe([(0,0),(.067,0),(.078,.012),(.078,.016),(.074,.016),
+    saucer = plant.lathe([(0,0),(.067,0),(.078,.012),(.078,.016),(.074,.016),
                  (.068,.006),(0,.006)], (0,0,0), "ceramic_matte", 40)
-    plant.lathe([(0,.006),(.054,.006),(.059,.011),(.071,.123),(.07,.127),
+    saucer["whole"] = True
+    pot = plant.lathe([(0,.006),(.054,.006),(.059,.011),(.071,.123),(.07,.127),
                  (.064,.127),(.063,.124),(.061,.105),(0,.105)], (0,0,0), "ceramic_white", 40)
-    plant.cylinder(.062,.009,(0,0,.1095),"walnut_dark",.002,steps=36)
-    for i in range(15):
-        r = .034+.022*plant.random.random()
-        angle = i*2.4
-        plant.cylinder(.0015+.0015*plant.random.random(), .0025,
-                       (r*cos(angle),r*sin(angle),.114), "terracotta" if i%4 else "walnut",
-                       .0007,steps=5)
+    pot["whole"] = True
+
+    # Soil, a finger below the rim: it has dried away from the pot, and lies
+    # higher round the roots.
+    def soil(u, v):
+        t, k = tau*u, 1-v
+        lump = .0016*sin(5*t+9*k)+.0013*sin(9*t-14*k+1)
+        return .0625*k*cos(t), .0625*k*sin(t), .1085+.006*(1-k*k)+lump*(1-k**8)
+    earth = plant.sheet(soil, 30, 8, "soil", (.2,.06), wrap=True)
+    for name in ("grain", "light"):
+        for loop, spot in zip(earth.data.loops, earth.data.uv_layers[name].data):
+            spot.uv = earth.data.vertices[loop.vertex_index].co.xy
+    for i in range(14):
+        r = .03+.028*plant.random.random()
+        angle = i*2.4+plant.random.random()
+        size = .0022+.0024*plant.random.random()
+        # Crumbs of it, and a few pale chips of pumice.
+        crumb = plant.box((size*1.5,size*1.2,size),(r*cos(angle),r*sin(angle),.1135+.003*(1-r/.06)),
+                          "soil" if i%4 else "ceramic_matte", size*.3, 1, rot=(angle,.4*i,angle), edge=size*.3)
     for i in range(12):
         angle = i*2.4
         height = .33 - .015*i + .021*sin(4*i)
@@ -66,9 +79,10 @@ def build(kit):
             fold = curl*t*t*(1-v**5)
             return (reach*cos(angle) + width*t*sin(turn) + fold*cos(turn),
                     reach*sin(angle) - width*t*cos(turn) + fold*sin(turn),
-                    .108 + height*v + .003*t*(1-v))
+                    .107 + height*v + .003*t*(1-v))
 
         part = plant.sheet(blade,5,15,"leaf",(.05,height),thickness=.0013)
+        part["whole"] = True
         part.data.materials.append(kit.material("leaf_light"))
         for face in part.data.polygons:
             if face.index<150 and face.index%5 in (0,4):

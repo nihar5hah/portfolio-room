@@ -40,13 +40,19 @@ Photograph retained without edits, placed in a modeled display frame. Photograph
 Argentina Messi 10 shirt photograph: Classic Football Shirts, 2022-23 home World Cup final shirt (HF2158-WCFINALMESSI).
 https://www.classicfootballshirts.co.uk/2022-23-argentina-home-vs-france-shirt-messi-10-new-hf2158-wcfinalmessi.html
 https://www.classicfootballshirts.co.uk/cdn-cgi/image/fit=pad,q=70,w=700,h=700,f=webp/pub/media/catalog/product//w/7/w75023hf2158l-1_ix8cnomrsqxzzmgn.jpg
-Original photograph mapped onto a shaped garment silhouette over a shared charcoal frame backing. The Barcelona photograph uses the same treatment. No generated shirt textures are displayed. Photography belongs to its respective owner.
+Original photograph mapped onto a shaped garment silhouette over a shared linen frame backing. The Barcelona photograph uses the same treatment. No generated shirt textures are displayed. Photography belongs to its respective owner.
 Messi "GOAT" cut-out (click either framed shirt): "ECUADOR VS ARGENTINA (36956136633)", Lionel Messi pointing to the sky after his hat-trick in Quito, 10 October 2017.
 Photograph by Agencia de Noticias ANDES, CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/).
 https://commons.wikimedia.org/wiki/File:ECUADOR_VS_ARGENTINA_(36956136633).jpg
 Modified: subject cut out from the background (Apple Vision), cropped and saved as WebP. The modified image is shared under the same licence.
 
-The skyline outside the window is an original canvas painting (DayNight.ts), not a photograph or a live view.
+The neighbourhood outside the window is an original model (scripts/view, built and traced with Blender), not a photograph, a real street or a live view.
+Its trees and clouds are from Poly Haven, CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+- Jacaranda Tree by Rob Tuytel and Rico Cilliers: https://polyhaven.com/a/jacaranda_tree
+- Island Tree 01, 02 and 03 by Rob Tuytel and Rico Cilliers: https://polyhaven.com/a/island_tree_01, https://polyhaven.com/a/island_tree_02, https://polyhaven.com/a/island_tree_03
+- Shrub 02 and Shrub 04 by Rico Cilliers: https://polyhaven.com/a/shrub_02, https://polyhaven.com/a/shrub_04
+- Kloofendal 48d Partly Cloudy (Pure Sky) by Greg Zaal and Jarod Guest: https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky (only where its clouds are and how bright)
+The trees are seen only in the traced pictures static/room/view-*.webp; no model of them is shipped.
 
 Graduation rug: image-generated perspective rectification of Nihar's supplied product reference. Original album artwork by Takashi Murakami / Kanye West and respective rights holders. No ownership of the album artwork is claimed.
 Room furnishings: original models inspired by Nihar's room photograph (scripts/assets, built with Blender). The private room photograph is not shipped in the website.
@@ -108,20 +114,16 @@ The original MP3/M4A audio files were supplied and authorized for local website 
 
 "Dune_sofa_ARobj" by qasimroy. Licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 Source: https://sketchfab.com/3d-models/dune-sofa-arobj-be4fe0bcfc2e4138b63effbd3f756252
-Files: static/models/Dune/dune-sofa.glb, static/models/Dune/fabric-bump.webp.
-Changes: flat beige base-colour texture removed (the fabric is tinted navy at runtime), geometry welded and Meshopt-compressed with glTF-Transform (1.59 MB → 235 KB); the model's twill bump map converted to a 512 px greyscale WebP and tiled. Credit is also embedded in the GLB's asset.copyright.
+Files: static/models/Dune/dune-sofa.glb.
+Changes: flat beige base-colour texture removed (the fabric is tinted oat at runtime), two corner modules replaced by turned copies of their neighbours, the panels redrawn as one skin with closed seams, unseen faces removed and light-map coordinates added (scripts/assets/dune.py), Meshopt-compressed with glTF-Transform (1.59 MB → 149 KB). Credit is also embedded in the GLB's asset.copyright.
 Provenance note: the local copy came from Sketchfab's viewer stream, not the site's Download button. Before publishing, re-download it through the official Download button (free account) and rebuild with the same steps so the file's source is clean.
 The Dune design is by Pierre Paulin (1968–72), produced by Paulin, Paulin, Paulin; this room is not affiliated with them. The leather tatami, pit and table are built in src/Application/World/Environment.ts. See docs/DUNE-MODEL.md.
 
 Lounge props (2026-09 room update)
 Poly Haven, CC0 1.0 Universal (public domain): https://creativecommons.org/publicdomain/zero/1.0/
-- Ottoman 01 by Caspian Fortune: https://polyhaven.com/a/Ottoman_01
-- Side Table 01 by James Ray Cock: https://polyhaven.com/a/side_table_01
 - Potted Plant 04 by James Ray Cock: https://polyhaven.com/a/potted_plant_04
-- Throw Pillows 01 by Serhii Khromov: https://polyhaven.com/a/throw_pillows_01
-- Modern Coffee Table 01 by Amin: https://polyhaven.com/a/modern_coffee_table_01 (the pit's controller table)
-Merged into static/models/Lounge/lounge-props.glb with glTF-Transform (dedup, prune, textures resized to 512 px and re-encoded as WebP). Geometry is unchanged.
-The bean bags, throw and mugs are original models (scripts/assets).
+In static/models/Lounge/lounge-props.glb, by way of glTF-Transform (dedup, prune, simplified, textures resized to 256 px and re-encoded as WebP).
+The bean bags, cushions, tables and mugs are original models (scripts/assets).
 
 Adidas SPEZIAL (Handball Spezial) by Tigertigertiger, CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 Source: https://sketchfab.com/3d-models/adidas-spezial-447d3b8fbbe54d07ab24623b4121d855
@@ -130,11 +132,9 @@ Adidas, Spezial and the 3-Stripes are trademarks of adidas AG; this room is not 
 
 Room props (2026-09-26 update)
 Poly Haven, CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
-- Potted Plant 01 by Rico Cilliers: https://polyhaven.com/a/potted_plant_01 (window corner)
-- Potted Plant 02 by Rico Cilliers: https://polyhaven.com/a/potted_plant_02 (bedside ledge)
 - Ceiling Fan by Ulan Cabanilla: https://polyhaven.com/a/ceiling_fan
-- Wood Floor by Dimitrios Savva: https://polyhaven.com/a/wood_floor (floorboards, December 2026): tinted walnut, 1024 px WebP (static/room/floor-walnut.webp)
-The models are merged into static/models/Room/room-props.glb with glTF-Transform: welded, the plants' pebble and soil scatter removed, simplified, textures resized to 512 px WebP.
+- Wood Floor by Dimitrios Savva: https://polyhaven.com/a/wood_floor (floorboards, December 2026): graded to natural oak, 1024 px WebP (static/room/floor-oak.webp)
+The fan is static/models/Room/room-props.glb: welded, simplified and its textures resized to 256 px WebP with glTF-Transform.
 
 PlayStation 5 ("PS5") by rtql8d, CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 Source: https://sketchfab.com/3d-models/ps5-d788de3735964151a3e24fd59c0f1956
@@ -179,5 +179,16 @@ Materials (static/room/materials, made by scripts/assets/textures.py: resized, f
 - Brown Leather by Rob Tuytel: https://polyhaven.com/a/brown_leather
 - Rough Linen, Poly Wool Herringbone, Curly Teddy Natural and Terry Cloth by colormass and Rico Cilliers: https://polyhaven.com/a/rough_linen https://polyhaven.com/a/poly_wool_herringbone https://polyhaven.com/a/curly_teddy_natural https://polyhaven.com/a/terry_cloth
 - White Stucco by Amal Kumar: https://polyhaven.com/a/white_stucco (the walls' paint texture)
-- Wood Floor by Dimitrios Savva, as above: relief and gloss of the floorboards
+- Wood Floor by Dimitrios Savva, as above: relief and gloss of the floorboards, and their oak colour (static/room/floor-oak.webp)
+- Oak Veneer 01 by Jenelle van Heerden: https://polyhaven.com/a/oak_veneer_01
+- Hessian 230 by colormass and Rico Cilliers: https://polyhaven.com/a/hessian_230 (jute)
+- Farm Soil by Amal Kumar: https://polyhaven.com/a/farm_soil (potting soil)
+- Plastered Wall 04 by Rob Tuytel: https://polyhaven.com/a/plastered_wall_04 (limewash)
+Plants (scripts/assets/pieces/plants.py; their leaves share static/room/materials/foliage-color.webp, made by scripts/assets/foliage.py):
+- Pachira Aquatica 01 by Rob Tuytel and Rico Cilliers: https://polyhaven.com/a/pachira_aquatica_01 (window corner), thinned out
+- Potted Plant 02 by Rico Cilliers: https://polyhaven.com/a/potted_plant_02 (bedside ledge), thinned out
+- The rubber plant and the palm, their leaf pictures too, are original.
+
+Framed posters (December 2026)
+Drawn in the browser from the album covers listed above (src/Application/World/Prints.ts, albumPoster): Graduation, Yeezus, ASTROWORLD, Blonde, Currents. Artwork remains owned by its respective rights holders.
 Begu's body was reshaped, given markings, fur and new resting poses in December 2026 (scripts/begu, World/Fur.ts), from Quaternius's CC0 husky above.

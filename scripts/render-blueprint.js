@@ -47,8 +47,25 @@
         transparent: true,
         opacity: 0.28,
     });
+    // Slats and record spines: lines closer together than a pixel.
+    const hatched = new T.LineBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.16,
+    });
+    const dense = (o) => {
+        const wood = /walnut|oak/.test(o.material.name || '');
+        for (let p = o; p; p = p.parent)
+            if (
+                /^Slat screen$/.test(p.name) ||
+                (!wood && /^(Display cabinet|Record crate)$/.test(p.name))
+            )
+                return true;
+        return false;
+    };
     app.scene.traverse((o) => {
         if (!o.isMesh || o.isSkinnedMesh || moving(o)) return;
+        if (o.userData.whole) return; // its pieces are here one by one
         for (let p = o; p; p = p.parent) if (p.visible === false) return;
         const position = o.geometry.attributes.position;
         if (!position) return;
@@ -75,15 +92,23 @@
         if (o.name === 'Wood floor') {
             const flip = matrix.clone().invert();
             const ends = [];
-            for (let z = Math.ceil(box.min.z / 700) * 700; z < box.max.z; z += 700)
+            for (
+                let z = Math.ceil(box.min.z / 700) * 700;
+                z < box.max.z;
+                z += 700
+            )
                 for (const x of [box.min.x, box.max.x])
-                    ends.push(new T.Vector3(x, box.max.y, z).applyMatrix4(flip));
+                    ends.push(
+                        new T.Vector3(x, box.max.y, z).applyMatrix4(flip),
+                    );
             boards.setFromPoints(ends);
         }
         const mesh = new T.Mesh(geometry, depth);
         const lines = new T.LineSegments(
-            o.name === 'Wood floor' ? boards : new T.EdgesGeometry(geometry, 28),
-            structure ? faint : strong,
+            o.name === 'Wood floor'
+                ? boards
+                : new T.EdgesGeometry(geometry, 28),
+            dense(o) ? hatched : structure ? faint : strong,
         );
         for (const part of [mesh, lines]) {
             part.matrixAutoUpdate = false;

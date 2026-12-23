@@ -1,28 +1,19 @@
 import * as THREE from 'three';
 import type Furniture from './Furniture';
-import { METRE } from './Layout';
+import { METRE, SPOTS } from './Layout';
 
 /**
  * The lived-in lounge around the TV end of the pit: two slouched bean bags,
- * an ottoman and a side table, with the mess of someone who
- * actually watches matches here: a small throw on the ottoman, pillows
- * tossed about, mugs left out, a book pile, kicked-off Spezials.
+ * each with a table in reach, and what someone who actually watches matches
+ * here leaves about: a cushion or two, a mug, a book pile, his Spezials.
  *
  * Nothing is placed on a grid or mirrored across the TV axis; every angle is
  * a little off. Resting objects are dropped onto whatever is below them by
  * raycasting, so they sit on the bean bags, tables and floor.
  *
- * Photoscanned props (ottoman, side table, pillows, succulent) are
- * CC0 models from Poly Haven, merged into models/Lounge/lounge-props.glb.
+ * The photoscanned succulent is a CC0 model from Poly Haven, merged into models/Lounge/lounge-props.glb.
  */
 const M = METRE;
-/**
- * three r137 has no colour management and this room passes hex straight
- * through as linear (its palette is authored dark to suit). Lounge colours
- * are converted so they display as picked.
- */
-const srgb = (hex: string) => new THREE.Color(hex).convertSRGBToLinear();
-
 const down = new THREE.Vector3(0, -1, 0);
 const ray = new THREE.Raycaster();
 
@@ -407,8 +398,6 @@ export interface LoungeOptions {
     props?: THREE.Object3D;
     /** The Night Indigo Handball Spezial scan, if it loaded. */
     shoes?: THREE.Object3D;
-    /** Surfaces things may be tossed onto besides the new furniture. */
-    sofa?: THREE.Object3D;
     furniture: Furniture;
 }
 
@@ -421,7 +410,6 @@ export function furnishLounge({
     floor,
     props,
     shoes,
-    sofa,
     furniture,
 }: LoungeOptions) {
     room.updateMatrixWorld(true);
@@ -451,30 +439,32 @@ export function furnishLounge({
     // Bean bags: the blue one on the window side, twisted off the screen; the
     // burgundy one on the bed side, turned in toward the sofa. Both far
     // enough out to walk between them and the pit.
+    const stand = (name: keyof typeof SPOTS) => {
+        const { x, z, turn = 0 } = SPOTS[name];
+        return place(furniture.piece(name), name, x, z, turn);
+    };
+    const jute = stand('Jute rug');
+    // It lies in the floor's light (BakedLight.ts).
+    jute.traverse((part) => {
+        part.userData.page = undefined;
+        part.userData.shell = 'floor';
+    });
     const bags = (
         [
-            ['Blue bean bag', 'Blue match night bean bag', -9290, 13750, 0.32],
-            [
-                'Burgundy bean bag',
-                'Burgundy match night bean bag',
-                9900,
-                13600,
-                -0.17,
-            ],
+            ['Blue bean bag', 'Blue match night bean bag', 0.32],
+            ['Burgundy bean bag', 'Burgundy match night bean bag', -0.1],
         ] as const
-    ).map(([model, name, x, z, off]) =>
-        place(furniture.piece(model), name, x, z, towardTV(x, z, off)),
-    );
+    ).map(([model, name, off]) => {
+        const { x, z } = SPOTS[name];
+        return place(furniture.piece(model), name, x, z, towardTV(x, z, off));
+    });
     const [, redBag] = bags;
+    rest(redBag, [jute], floor);
+    rest(stand('Drum table'), [jute], floor);
 
     // Window side: side table by the blue bag, a little crooked, with a mug
     // and the succulent; books piled on the floor beside it.
-    const table = prop(props, 'side_table_01');
-    if (table) {
-        table.scale.setScalar(M);
-        place(table, 'Lounge side table', -12150, 12600, 0.12);
-        rest(table, [], floor);
-    }
+    const table = stand('Lounge side table');
     const plantParts = [
         'potted_plant_04_pot',
         'potted_plant_04_dirt',
@@ -487,152 +477,80 @@ export function furnishLounge({
         const plant = new THREE.Group();
         plantParts.forEach((part) => plant.add(part));
         plant.scale.setScalar(M);
-        place(plant, 'Side table succulent', -12440, 12360, 0.9);
-        if (table) rest(plant, [table], floor);
+        place(plant, 'Side table succulent', -12390, 14210, 0.9);
+        rest(plant, [table], floor);
     }
     const tableMug = place(
         furniture.piece('Desk mug'),
         'Half-drunk coffee mug',
-        -11790,
-        12860,
+        -11740,
+        14710,
         2.1,
     );
-    if (table) rest(tableMug, [table], floor);
-    const globe = place(
-        furniture.piece('Globe lamp'),
-        'Globe lamp',
-        -12380,
-        12950,
-        2.4,
-    );
-    if (table) rest(globe, [table], floor);
+    rest(tableMug, [table], floor);
     // Its lower shelf keeps the books off the floor.
+    const { x, z } = table.position;
     place(
         furniture.piece('Book stack'),
         'Books under the side table',
-        -12150,
-        12600,
+        x,
+        z,
         0.35,
         floor + 0.0725 * M,
     );
 
-    // Bed side: the ottoman pulled up as a footrest, skewed; the grey throw
-    // half off it; a pillow on the bag and another fallen on the floor;
-    // trainers kicked off; a mug left on the floor by the bag.
-    const ottoman = prop(props, 'Ottoman_01');
-    if (ottoman) {
-        ottoman.scale.setScalar(M);
-        place(ottoman, 'Leather ottoman footrest', 12500, 16250, 0.22);
-        rest(ottoman, [], floor);
-    }
-    const pillows = ['throw_pillows_01_pillow01', 'throw_pillows_01_pillow02'];
-    // One scanned zigzag cushion; the others recovered in plain linen so the
-    // pattern is not repeated around the room. The scan's weave stays.
-    const recover = (source: THREE.Mesh, color: string) => {
-        const scan = source.material as THREE.MeshStandardMaterial;
-        const plain = scan.clone();
-        plain.map = null;
-        plain.color = srgb(color);
-        plain.roughness = 1;
-        plain.envMapIntensity = 0.4;
-        source.material = plain;
-    };
-    const pillow = (i: number, cover?: string) => {
-        const p = prop(props, pillows[i % 2]);
-        if (!p) return undefined;
-        if (cover) recover(p, cover);
-        const holder = new THREE.Group();
-        // The pillow mesh lies in its XZ plane with the face up; centre it.
-        p.geometry.computeBoundingBox();
-        const b = p.geometry.boundingBox!;
-        p.position.set(
-            -(b.min.x + b.max.x) / 2,
-            -b.min.y,
-            -(b.min.z + b.max.z) / 2,
-        );
-        holder.add(p);
-        holder.scale.setScalar(M);
-        return holder;
-    };
-    const onBag = pillow(0);
-    if (onBag) {
-        // Tossed into the seat hollow: of a few ways it could land, it ends
-        // up the one sitting lowest (gravity), leaning into the backrest,
-        // never through the fabric; it only presses in a centimetre.
-        place(onBag, 'Pillow on the burgundy bean bag', 9900, 13600, 0);
-        const top = heightField(
-            [redBag],
-            new THREE.Box3().setFromObject(redBag),
-            floor,
-        );
-        const yaw = redBag.rotation.y;
-        const axis = new THREE.Vector3(0, 1, 0);
-        let best = { y: Infinity, x: 0, z: 0, tilt: 0 };
-        for (const tilt of [0.25, 0.45, 0.65, 0.85])
-            for (const dz of [-0.14, -0.08, -0.02, 0.04, 0.1])
-                for (const dx of [-0.04, 0.03]) {
-                    const local = new THREE.Vector3(
-                        dx * M,
-                        0,
-                        dz * M,
-                    ).applyAxisAngle(axis, yaw);
-                    onBag.position.set(
-                        redBag.position.x + local.x,
-                        floor + 2 * M,
-                        redBag.position.z + local.z,
-                    );
-                    onBag.rotation.set(tilt, yaw + 0.3, 0.1, 'YXZ');
-                    settle(onBag, top);
-                    const centre = new THREE.Box3()
-                        .setFromObject(onBag)
-                        .getCenter(new THREE.Vector3()).y;
-                    if (centre < best.y)
-                        best = {
-                            y: centre,
-                            x: onBag.position.x,
-                            z: onBag.position.z,
-                            tilt,
-                        };
-                }
-        onBag.position.set(best.x, floor + 2 * M, best.z);
-        onBag.rotation.set(best.tilt, yaw + 0.3, 0.1, 'YXZ');
-        settle(onBag, top, 0.01 * M);
-    }
-    const fallen = pillow(1, '#cdbf9f'); // oatmeal linen
-    if (fallen) {
-        place(fallen, 'Pillow fallen on the floor', 7350, 15150, 0.9);
-        rest(fallen, [], floor);
-    }
-    const onSofa = pillow(1, '#56202f'); // Barça garnet on the blue Dune
-    if (onSofa && sofa) {
-        place(onSofa, 'Pillow tossed on the Dune', -2180, 11580, -0.6);
-        onSofa.rotation.set(0.1, -0.6, 0.14, 'YXZ');
-        rest(onSofa, [sofa], floor - 2 * M, 0.065 * M);
-    }
-    // Night Indigo Spezials, kicked off: one upright with its toe turned
-    // toward the bag, the other rolled onto its outer side a stride away.
-    const right = spezial(shoes, false);
-    if (right) {
-        place(right, 'Kicked-off Spezial (right)', 15350, 15900, 2.25);
-        rest(right, [], floor, 0, false, true);
-    }
-    const left = spezial(shoes, true);
-    if (left) {
-        place(left, 'Kicked-off Spezial (left)', 16250, 16700, 0);
-        left.rotation.set(-Math.PI / 2 + 0.14, -2.05, 0.06, 'YXZ');
-        rest(left, [], floor, 0, false, true);
-    }
-
-    // A knit throw folded in thirds and left on the ottoman.
-    if (ottoman) {
-        const folded = place(
-            furniture.piece('Folded throw'),
-            'Folded throw on the ottoman',
-            ottoman.position.x - 0.06 * M,
-            ottoman.position.z + 0.02 * M,
-            ottoman.rotation.y + 0.18,
-        );
-        rest(folded, [ottoman], floor, 0.012 * M, true);
+    const onBag = furniture.piece('Loose cushion');
+    // Tossed into the seat hollow: of a few ways it could land, it ends
+    // up the one sitting lowest (gravity), leaning into the backrest,
+    // never through the fabric; it only presses in a centimetre.
+    place(onBag, 'Pillow on the burgundy bean bag', 0, 0, 0);
+    const top = heightField(
+        [redBag],
+        new THREE.Box3().setFromObject(redBag),
+        floor,
+    );
+    const yaw = redBag.rotation.y;
+    const axis = new THREE.Vector3(0, 1, 0);
+    let best = { y: Infinity, x: 0, z: 0, tilt: 0 };
+    for (const tilt of [0.25, 0.45, 0.65, 0.85])
+        for (const dz of [-0.14, -0.08, -0.02, 0.04, 0.1])
+            for (const dx of [-0.04, 0.03]) {
+                const local = new THREE.Vector3(
+                    dx * M,
+                    0,
+                    dz * M,
+                ).applyAxisAngle(axis, yaw);
+                onBag.position.set(
+                    redBag.position.x + local.x,
+                    floor + 2 * M,
+                    redBag.position.z + local.z,
+                );
+                onBag.rotation.set(tilt, yaw + 0.3, 0.1, 'YXZ');
+                settle(onBag, top);
+                const centre = new THREE.Box3()
+                    .setFromObject(onBag)
+                    .getCenter(new THREE.Vector3()).y;
+                if (centre < best.y)
+                    best = {
+                        y: centre,
+                        x: onBag.position.x,
+                        z: onBag.position.z,
+                        tilt,
+                    };
+            }
+    onBag.position.set(best.x, floor + 2 * M, best.z);
+    onBag.rotation.set(best.tilt, yaw + 0.3, 0.1, 'YXZ');
+    settle(onBag, top, 0.01 * M);
+    // Night Indigo Spezials, stepped out of in front of the bench: side by
+    // side, near enough.
+    for (const [side, z, yaw] of [
+        ['right', 15300, -Math.PI / 2 - 0.05],
+        ['left', 15750, -Math.PI / 2 + 0.22],
+    ] as const) {
+        const shoe = spezial(shoes, side === 'left');
+        if (!shoe) continue;
+        place(shoe, `Kicked-off Spezial (${side})`, 16300, z, yaw);
+        rest(shoe, [], floor, 0, false, true);
     }
     return lounge;
 }

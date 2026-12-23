@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type BakedLight from './BakedLight';
+import { RAIL, WINDOW } from './Layout';
+import { LAMPS, type Lamp } from './LightLayout';
 
 /** Where the room is seen from: standing in the middle of the floor. */
 const EYE = new THREE.Vector3(-1500, 900, 3500);
@@ -50,14 +52,33 @@ export default class RoomReflection {
             this.scene.add(mesh);
         };
         const pane = (w: number, h: number) => new THREE.PlaneGeometry(w, h);
-        shape('window', pane(6700, 5200), [-17900, 2900, 6200], Math.PI / 2);
-        shape('tv', pane(7800, 4400), [0, 1400, 18300]);
-        shape('neon', pane(5400, 700), [0, 5000, 18400]);
-        shape('hall', pane(2800, 1900), [17900, 5450, 12400], Math.PI / 2);
+        // Three casements, so a gloss shows a window and not a card.
+        for (const k of [-1, 0, 1])
+            shape(
+                'window',
+                pane(WINDOW.w / 3 - 400, WINDOW.h - 400),
+                [-17900, WINDOW.y, WINDOW.z + (k * WINDOW.w) / 3],
+                Math.PI / 2,
+            );
+        const size = ({ size }: Lamp) => size as [number, number];
+        const [tv] = LAMPS.tv,
+            [neon] = LAMPS.neon,
+            shade = LAMPS.floorLamp.find(({ kind }) => kind === 'shade')!,
+            // The glass over the door: the only line of light that is not one.
+            hall = LAMPS.glow.find(({ at, to }) => at[0] > 17000 && !to?.[0])!;
+        shape('tv', pane(...size(tv)), tv.at);
+        shape('neon', pane(...size(neon)), [neon.at[0], neon.at[1], 18400]);
+        shape('hall', pane(...size(hall)), hall.at, Math.PI / 2);
+        const [radius, height] = size(shade);
         shape(
             'floorLamp',
-            new THREE.CylinderGeometry(545, 710, 870, 16),
-            [9750, 1763, -5350],
+            new THREE.CylinderGeometry(
+                radius * 0.75,
+                radius * 0.97,
+                height,
+                16,
+            ),
+            shade.at,
         );
         // The line of light along the picture rail.
         for (const [w, x, z, turn] of [
@@ -66,7 +87,7 @@ export default class RoomReflection {
             [24600, -17850, 6000, Math.PI / 2],
             [24600, 17850, 6000, Math.PI / 2],
         ])
-            shape('cove', pane(w, 160), [x, 7050, z], turn);
+            shape('cove', pane(w, 160), [x, RAIL + 85, z], turn);
     }
 
     compile() {

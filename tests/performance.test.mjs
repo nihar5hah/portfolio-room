@@ -561,6 +561,43 @@ test('a phone redraws the mirror every other frame, but never shows a part it ha
     assert.equal(rest.filter(Boolean).length, 2, 'half of them at rest');
 });
 
+test('still furniture is drawn a quarter of the room at a time, and clicked piece by piece', () => {
+    const { batchRoom, STILL } = load('Utils/StaticBatch.ts');
+    const scene = new THREE.Scene();
+    const brass = new THREE.MeshStandardMaterial();
+    const add = (name, x, still = true) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), brass);
+        mesh.name = name;
+        mesh.position.x = x;
+        mesh.userData.still = still;
+        scene.add(mesh);
+        return mesh;
+    };
+    const lamp = add('Lamp', 100);
+    const handle = add('Handle', 150);
+    const far = add('Far handle', -100);
+    const moving = add('Record', 120, false);
+    assert.equal(batchRoom(scene, { x: 0, z: 0 }), 1);
+    const drawn = scene.children.filter((mesh) => mesh.layers.mask & 1);
+    const whole = drawn.filter((mesh) => mesh.userData.whole);
+    assert.deepEqual(
+        drawn.filter((mesh) => !mesh.userData.whole),
+        [far, moving],
+    );
+    assert.equal(whole.length, 1);
+    assert.equal(whole[0].geometry.attributes.position.count, 48);
+    // Rays that look for them find the piece, never the batch.
+    const ray = new THREE.Raycaster(
+        new THREE.Vector3(150, 0, 100),
+        new THREE.Vector3(0, 0, -1),
+    );
+    scene.updateMatrixWorld(true);
+    assert.equal(ray.intersectObjects(scene.children).length, 0);
+    ray.layers.enable(STILL);
+    assert.equal(ray.intersectObjects(scene.children)[0].object, handle);
+    assert.ok(lamp.parent && !lamp.geometry.attributes.normal);
+});
+
 test('static batching merges a group’s unnamed pieces per material and keeps everything else', () => {
     const { batchStatic } = load('Utils/StaticBatch.ts');
     const wood = new THREE.MeshStandardMaterial();

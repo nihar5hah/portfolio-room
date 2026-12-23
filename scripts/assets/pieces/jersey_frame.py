@@ -1,18 +1,15 @@
-"""Shirt and display share a center. Reserve the front 10 mm for glass."""
-from math import cos, exp, pi, sin
-from mathutils import Matrix
+"""A shadow box for a shirt. Its back is on the wall (y = 0) and its board
+12 mm in front; the shirt hangs at 19 mm and the glass goes in at 36."""
+
+from pieces.window import ring
 
 
 def build(kit):
-    frame = kit.Asset("Jersey frame")
-    rim = frame.molding([(0,-.0275),(0,.025),(.0025,.0275),(.018,.0275),
-                         (.022,.0235),(.022,-.0275)],
-                        [(-.425,-.57),(.425,-.57),(.425,.57),(-.425,.57)],
-                        "black_wood",closed=True)
-    rim.data.transform(Matrix.Rotation(pi/2,4,"X"))
-    frame.box((.806,.009,1.096),(0,.023,0),"felt_black",.001)
-    frame.box((.295,.003,.042),(0,.017,-.454),"brass",.001)
-    frame.cylinder(.004,.46,(0,.009,.354),"black_metal",.001,"x",16)
-    for x in (-.225,.225):
-        frame.cylinder(.006,.012,(x,.013,.354),"brass_dark",.001,"y",16)
-    return frame.finish()
+    a = kit.Asset("Jersey frame")
+    w, h, wide, deep = 0.85, 1.14, 0.022, 0.048
+    ring(a, w, h, 0, [(0, 0.001), (0, deep - 0.003), (0.003, deep), (wide - 0.005, deep), (wide, deep - 0.005), (wide, deep - 0.011), (wide - 0.008, deep - 0.011), (wide - 0.008, 0.001)], "black_wood")
+    a.box((w - 0.03, 0.01, h - 0.03), (0, -0.007, 0), "mount_linen", 0)
+    # A fillet of the same linen keeps the glass off the shirt.
+    ring(a, w - 0.028, h - 0.028, 0, [(0, 0.012), (0, 0.035), (0.005, 0.035), (0.005, 0.012)], "mount_linen")
+    a.box((0.295, 0.004, 0.042), (0, -0.0138, -0.454), "brass", 0.001, 1)
+    return a.finish()
