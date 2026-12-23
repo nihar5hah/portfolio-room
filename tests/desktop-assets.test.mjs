@@ -69,13 +69,42 @@ test('dock icons and the wallpaper ship at the size they are shown', () => {
     for (const file of [
         'wallpaper-960.webp',
         'wallpaper-1920.webp',
-        'wallpaper.jpg',
+        'wallpaper-2560.webp',
     ])
         assert.ok(wallpapers.includes(file), `index.css uses ${file}`);
+    // No JPG fallback: older browsers would fetch all 954 KB of it.
+    assert.ok(wallpapers.every((file) => file.endsWith('.webp')));
     assert.deepEqual(
         webpSize('desktop/src/assets/wallpaper-960.webp'),
         [960, 600],
     );
+});
+
+test('the page asks early for the picture Home shows first', () => {
+    const { projects } = JSON.parse(read('desktop/src/data/content.json'));
+    const [, href] = read('desktop/public/index.html').match(
+        /<link rel="preload" as="image" href="([^"]+)"/,
+    );
+    const first = projects.find((p) => p.featured).image;
+    assert.equal(href, first.replace('.webp', '-960.webp'));
+});
+
+test('windows are solid; the menu bar and dock keep their glass', () => {
+    const css = read('desktop/src/index.css');
+    const rule = (start) => css.slice(css.indexOf(start)).split('}')[0];
+    const frame = rule('.os-window {\n    container:');
+    assert.match(frame, /background: #\w{6};/);
+    assert.doesNotMatch(frame, /backdrop-filter/);
+    assert.match(
+        rule("html[data-theme='dark'] .os-window {"),
+        /background: #\w{6};/,
+    );
+    for (const glass of ['system-menu', 'os-dock', 'start-menu'])
+        assert.match(
+            css,
+            new RegExp(`\\.${glass} \\{[^}]*backdrop-filter: blur`),
+            glass,
+        );
 });
 
 test('the desktop starts with only the portfolio; other apps load on demand', () => {

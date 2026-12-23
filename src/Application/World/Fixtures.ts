@@ -96,6 +96,7 @@ export function wallClock(radius = 760) {
     const dialMap = new THREE.CanvasTexture(canvas);
     dialMap.encoding = THREE.sRGBEncoding;
     dialMap.anisotropy = 8;
+    dialMap.userData.still = true;
     const dial = new THREE.Mesh(
         new THREE.CircleGeometry(R * 0.95, 96),
         new THREE.MeshStandardMaterial({ map: dialMap, roughness: 0.7 }),
@@ -262,6 +263,7 @@ export function confidoNeon(width = 8000) {
     }
     const map = new THREE.CanvasTexture(canvas);
     map.encoding = THREE.sRGBEncoding;
+    map.userData.still = true;
     const sign = new THREE.Mesh(
         new THREE.PlaneGeometry(width, width / 4),
         new THREE.MeshBasicMaterial({

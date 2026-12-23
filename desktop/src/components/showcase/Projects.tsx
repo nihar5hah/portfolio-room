@@ -117,7 +117,7 @@ export default function Projects() {
                     <ul className="project-grid">
                         {featured.map((p) => (
                             <li className="card-slot" key={p.id}>
-                                <ProjectCard project={p} />
+                                <ProjectCard project={p} lazy />
                             </li>
                         ))}
                     </ul>

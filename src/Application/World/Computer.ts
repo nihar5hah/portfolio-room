@@ -55,6 +55,27 @@ const ALUMINUM_MATERIALS = new Set([
     'YYwBgwvcyZVOOAA', // lid-lift notch; left silver it read as a white slit
 ]);
 
+/**
+ * What the shut lid hides, by material: the keys, the display and the parts
+ * inside. Not drawn until it opens.
+ */
+export const INSIDE = new Set([
+    'iyDJFXmHelnMTbD',
+    'eJObPwhgFzvfaoZ',
+    'SLGkCohDDelqXBu',
+    'SABLxXNNESCdgUy',
+    'sIfSZcqgDlKMJPf',
+    'gMtYExgrEUqPfln',
+    'hmEmmncwVomyUTC',
+    'LtEafgAVRolQqRw',
+    'WnHKXHhScfUbJQi',
+    'zobIbiekuagXEVU',
+    'JvMFZolVCdpPqjj',
+    'UBYmHfGRfHbOXyc',
+    'eBwkWuOBScacrgP',
+    'gOXiFODBFKnUyyU',
+]);
+
 export default class Computer {
     app = new Application();
     hinge = new THREE.Group();
@@ -63,7 +84,8 @@ export default class Computer {
     screenGlow = new THREE.PointLight('#b8d6ff', 0, 3800, 2);
     root!: THREE.Object3D;
     labelBlocked = false;
-    labelCheck = 0;
+    labelBeat = -1;
+    inside: THREE.Object3D[] = [];
     /** Draw calls before and after merging the parts (for ?debug). */
     merged = { before: 0, after: 0 };
     /**
@@ -86,7 +108,7 @@ export default class Computer {
         this.hinge.attach(lid);
 
         // The imported display is replaced by the live desktop at its actual panel plane.
-        root.getObjectByName('Object_123')!.visible = false;
+        root.getObjectByName('Object_123')!.removeFromParent();
         this.screenAnchor.position.set(-0.0000324, -16.9565, -11.74944);
         this.screenAnchor.rotation.x = THREE.MathUtils.degToRad(-110);
         this.screenAnchor.scale.set(
@@ -145,6 +167,10 @@ export default class Computer {
             before: base.before + lidParts.before,
             after: base.after + lidParts.after,
         };
+        root.traverse((part) => {
+            if (part instanceof THREE.Mesh && INSIDE.has(part.material.name))
+                this.inside.push(part);
+        });
         this.hinge.rotation.x = CLOSED_ANGLE;
         this.app.scene.add(root);
         this.screenGlow.name = 'MacBook screen glow';
@@ -178,6 +204,11 @@ export default class Computer {
         }
     }
 
+    /** Also while the room warms up, so that opening it compiles nothing. */
+    showInside(shown = true) {
+        for (const part of this.inside) part.visible = shown;
+    }
+
     update() {
         const camera = this.app.camera;
         const target = camera.targetKeyframe || camera.currentKeyframe;
@@ -205,6 +236,7 @@ export default class Computer {
               );
         if (Math.abs(this.openness - desired) < 0.001) this.openness = desired;
         this.hinge.rotation.x = CLOSED_ANGLE * (1 - this.openness);
+        this.showInside(this.openness > 0);
         this.screenGlow.intensity =
             1.15 * THREE.MathUtils.smoothstep(this.openness, 0.35, 1);
         this.screenAnchor.updateWorldMatrix(true, false);
@@ -218,17 +250,7 @@ export default class Computer {
             const y = ((1 - point.y) * innerHeight) / 2;
             label.style.left = Math.round(x) + 'px';
             label.style.top = Math.round(y) + 'px';
-            if (this.app.time.elapsed - this.labelCheck > 200) {
-                this.labelCheck = this.app.time.elapsed;
-                this.labelBlocked = occluded(
-                    this.app.scene,
-                    camera.instance,
-                    new THREE.Vector3(-350, -360, 480 + DESK_Z),
-                    this.root,
-                );
-            }
-            label.hidden =
-                this.labelBlocked ||
+            const hidden =
                 open ||
                 this.openness > 0 ||
                 target === 'loading' ||
@@ -238,6 +260,20 @@ export default class Computer {
                 x > innerWidth - 100 ||
                 y < 110 ||
                 y > innerHeight - 100;
+            // Five times a second, between Begu's (Decor.ts), and only while
+            // the answer shows. Then at once, not with an old one.
+            const beat = Math.floor(this.app.time.elapsed / 200);
+            if (hidden || this.app.renderer?.covered) this.labelBeat = -1;
+            else if (beat !== this.labelBeat) {
+                this.labelBeat = beat;
+                this.labelBlocked = occluded(
+                    this.app.scene,
+                    camera.instance,
+                    new THREE.Vector3(-350, -360, 480 + DESK_Z),
+                    this.root,
+                );
+            }
+            label.hidden = hidden || this.labelBlocked;
         }
     }
 }

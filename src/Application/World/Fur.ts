@@ -407,6 +407,9 @@ export function groom(model: THREE.Object3D, tier: Tier) {
                 name === 'Features' ? 'features' : 'body',
                 uniforms,
             );
+            // After the floor (BakedLight.ts draws it late), so he marks
+            // only what is seen of him; before his lit coat.
+            mesh.renderOrder = 0.75;
         }
         const body = found.find(
             (mesh) => (mesh.material as THREE.Material).name === 'Begu body',
@@ -485,10 +488,12 @@ export function groom(model: THREE.Object3D, tier: Tier) {
             }
             const away = at.applyMatrix4(camera.matrixWorldInverse).z;
             const most = coat[0].userData.shells as number;
+            // Never so few that he looks thin; phones settle for less.
+            const least = most > SHELLS.medium ? 6 : 3;
             geometry.instanceCount = uniforms.furCount.value = Math.round(
                 THREE.MathUtils.clamp(
                     (0.12 * pixels) / Math.max(1, -away) / 6,
-                    Math.min(6, most),
+                    Math.min(least, most),
                     most,
                 ),
             );

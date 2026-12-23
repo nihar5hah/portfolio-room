@@ -148,6 +148,14 @@ export default class Renderer {
             const environment = this.application.world?.environment;
             environment?.baked?.restore();
             if (environment) environment.lightingKey = '';
+            // Every shader again, side by side. While loading, that is what
+            // `warmUp` does by itself.
+            if (this.ready) {
+                this.ready = false;
+                // In the dark: nobody should see it come back in pieces.
+                canvas.style.filter = 'brightness(0)';
+                void this.warmUp().finally(() => (canvas.style.filter = ''));
+            }
         });
     }
 
@@ -157,7 +165,8 @@ export default class Renderer {
         this.sizes.pixelRatio = ratio;
         if (Math.abs(this.instance.getPixelRatio() - ratio) > 0.001) {
             this.instance.setPixelRatio(ratio);
-            this.instance.setSize(this.sizes.width, this.sizes.height);
+            // That cleared the canvas: draw the very next frame.
+            this.frame = 0;
         }
         this.application.world?.applyQuality?.(settings);
         this.shadowFrames = 2;
@@ -177,18 +186,38 @@ export default class Renderer {
      */
     async warmUp() {
         try {
-            let losses;
             do {
-                losses = this.losses;
-                await Promise.all([
-                    this.buildPrograms(),
-                    this.uploadTextures(),
-                ]);
-                this.drawAll();
-                await this.settled();
                 while (this.lost) await pause(100);
+                this.attempt = this.losses;
+                const { environment, computerSetup } = this.application.world;
+                computerSetup?.showInside();
+                // The light comes first: what the room reflects is part of
+                // how its materials are built.
+                await Promise.all([
+                    this.buildPrograms(() => environment.prepare()),
+                    this.uploadTextures(environment.baked?.pictures ?? []),
+                ]);
+                // Without traced light, shiny things reflect a photo studio.
+                if (!environment.baked) environment.studio();
+                environment.lighting();
+                await pause(0);
+                await Promise.all([
+                    this.buildPrograms(() => {
+                        try {
+                            this.instance.compile(
+                                this.scene,
+                                this.camera.instance,
+                            );
+                        } catch {
+                            // A material the driver rejects shows its error
+                            // when drawn.
+                        }
+                    }),
+                    this.uploadTextures(texturesIn(this.scene)),
+                ]);
+                await this.drawAll();
                 // The GPU dropped everything meanwhile: once more.
-            } while (losses !== this.losses);
+            } while (this.broken);
         } catch (error) {
             console.error(error);
             UIEventBus.dispatch('resourceError', {});
@@ -206,25 +235,61 @@ export default class Renderer {
         if (fence)
             await until(
                 () =>
-                    this.lost ||
+                    this.broken ||
                     gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED,
+                4,
             );
     }
 
-    private drawAll() {
+    /**
+     * Every thing in the room once, a few shaders at a time, on the screen
+     * and in the mirror (its picture needs pipelines of its own). All at
+     * once, Safari holds the page until the last is built: 4.5 s.
+     */
+    private async drawAll() {
         const renderer = this.instance;
-        const culled: THREE.Object3D[] = [];
+        const LAYER = 31;
+        const camera = this.camera.instance.clone();
+        camera.layers.set(LAYER);
+        const byShader = new Map<unknown, THREE.Object3D[]>();
         this.scene.traverse((object) => {
-            if (!object.frustumCulled) return;
-            object.frustumCulled = false;
-            culled.push(object);
+            // Lights count towards every shader.
+            if ((object as THREE.Light).isLight) object.layers.enable(LAYER);
+            const { material } = object as THREE.Mesh;
+            if (!material) return;
+            const { currentProgram } = renderer.properties.get(
+                [material].flat()[0],
+            );
+            const group = byShader.get(currentProgram);
+            if (group) group.push(object);
+            else byShader.set(currentProgram, [object]);
         });
-        try {
-            renderer.shadowMap.needsUpdate = !!renderer.shadowMap.enabled;
-            renderer.render(this.scene, this.camera.instance);
-        } finally {
-            culled.forEach((object) => (object.frustumCulled = true));
+        const { reflector } = this.application.world.environment;
+        const groups = [...byShader.values()];
+        // One shader to begin with; more at a time where they come easily.
+        let size = 1;
+        while (groups.length && !this.broken) {
+            const start = performance.now();
+            const batch = groups.splice(0, size).flat();
+            const culled = batch.filter((object) => object.frustumCulled);
+            for (const object of batch) object.layers.enable(LAYER);
+            for (const object of culled) object.frustumCulled = false;
+            try {
+                renderer.render(this.scene, camera);
+                reflector?.picture(this.scene, camera);
+            } finally {
+                for (const object of batch) object.layers.disable(LAYER);
+                for (const object of culled) object.frustumCulled = true;
+            }
+            await this.settled();
+            const took = performance.now() - start;
+            if (took < 60) size *= 2;
+            else if (took > 150) size = 1;
         }
+        // And once as the visitor will see it, with the shadows.
+        renderer.shadowMap.needsUpdate = !!renderer.shadowMap.enabled;
+        renderer.render(this.scene, this.camera.instance);
+        await this.settled();
     }
 
     /**
@@ -235,32 +300,38 @@ export default class Renderer {
      * that there are none, it asks for the next program instead; the real
      * uniforms are filled in once all are done.
      */
-    private async buildPrograms() {
+    private async buildPrograms(compile: () => void) {
         const renderer = this.instance;
         const gl = renderer.getContext();
         const parallel = gl.getExtension('KHR_parallel_shader_compile');
         const ask = gl.getProgramParameter;
-        if (parallel)
-            gl.getProgramParameter = (program, what) =>
-                what === gl.ACTIVE_UNIFORMS ? 0 : ask.call(gl, program, what);
+        const { properties } = renderer;
+        const { get } = properties;
+        const seen = new Set<unknown>();
+        properties.get = (thing: unknown) => {
+            seen.add(thing);
+            return get(thing);
+        };
+        gl.getProgramParameter = (program, what) =>
+            what === gl.ACTIVE_UNIFORMS ? 0 : ask.call(gl, program, what);
         try {
-            renderer.compile(this.scene, this.camera.instance);
-        } catch {
-            // A material the driver rejects shows its error when drawn.
+            compile();
         } finally {
             gl.getProgramParameter = ask;
+            properties.get = get;
         }
-        if (!parallel) return;
         const programs = renderer.info.programs ?? [];
-        const built = () =>
-            this.lost ||
-            programs.every(({ program }) =>
-                gl.getProgramParameter(
-                    program,
-                    parallel.COMPLETION_STATUS_KHR,
-                ),
+        if (parallel)
+            await until(
+                () =>
+                    this.broken ||
+                    programs.every(({ program }) =>
+                        gl.getProgramParameter(
+                            program,
+                            parallel.COMPLETION_STATUS_KHR,
+                        ),
+                    ),
             );
-        await until(built);
         // three.js keeps this class to itself.
         type Uniforms = { seq: unknown[] };
         type UniformsClass = {
@@ -271,32 +342,37 @@ export default class Renderer {
             uniforms.constructor as unknown as UniformsClass;
         for (const program of programs) {
             const uniforms = program.getUniforms() as unknown as Uniforms;
+            // Firefox cannot say when one is done: wait for each in turn,
+            // and let the page breathe in between.
+            if (!parallel) await pause(0);
+            // These went with the GPU that made them; `warmUp` starts over.
+            if (this.broken) return;
             if (!uniforms.seq.length)
                 Object.assign(
                     uniforms,
                     new (classOf(uniforms))(gl, program.program),
                 );
+            // Asked at the first draw instead, each would wait for all that
+            // was drawn before it: 5 s in Safari.
+            program.getAttributes();
         }
-        this.scene.traverse((object) => {
-            const { material } = object as THREE.Mesh;
-            for (const one of [material ?? []].flat()) {
-                const own = renderer.properties.get(one);
-                const uniforms: Uniforms | undefined =
-                    own.currentProgram?.getUniforms();
-                if (uniforms)
-                    own.uniformsList = classOf(uniforms).seqWithValue(
-                        uniforms.seq,
-                        own.uniforms,
-                    );
-            }
-        });
+        for (const material of seen) {
+            const own = get(material);
+            const uniforms: Uniforms | undefined =
+                own.currentProgram?.getUniforms();
+            if (uniforms)
+                own.uniformsList = classOf(uniforms).seqWithValue(
+                    uniforms.seq,
+                    own.uniforms,
+                );
+        }
     }
 
-    /** Every texture in the room, a few milliseconds' worth at a time. */
-    private async uploadTextures() {
+    /** A few milliseconds' worth at a time. */
+    private async uploadTextures(textures: THREE.Texture[]) {
         let start = performance.now();
-        for (const texture of texturesIn(this.scene)) {
-            if (this.lost) return;
+        for (const texture of textures) {
+            if (this.broken) return;
             this.instance.initTexture(texture);
             if (performance.now() - start < 8) continue;
             await pause(0);
@@ -310,6 +386,12 @@ export default class Renderer {
     monitor = false;
     lost = false;
     losses = 0;
+    /** How many losses there had been when `warmUp` last started. */
+    private attempt = 0;
+    /** What it has built since is gone. */
+    private get broken() {
+        return this.lost || this.losses !== this.attempt;
+    }
     covered: 'full' | 'most' | false = false;
     roomExposure = 0.85;
     targetExposure = 0.85;
@@ -319,6 +401,8 @@ export default class Renderer {
     resize() {
         this.instance.setSize(this.sizes.width, this.sizes.height);
         this.instance.setPixelRatio(this.sizes.pixelRatio);
+        // Seated or covered too, when only every fourth frame is drawn.
+        this.frame = 0;
 
         this.cssInstance.setSize(this.sizes.width, this.sizes.height);
     }
@@ -363,7 +447,18 @@ export default class Renderer {
                 0.01;
         if ((!seated && !this.covered) || frame % 4 === 0) {
             this.instance.shadowMap.needsUpdate = this.shadowTick();
+            camera.instance.updateMatrixWorld();
+            // Once for both pictures.
+            this.scene.updateMatrixWorld();
+            this.scene.autoUpdate = false;
+            // Before the room, not in the middle of it: changing pictures
+            // halfway makes a phone put the first one down and pick it up.
+            this.application.world?.environment?.reflector?.draw(
+                this.scene,
+                camera.instance,
+            );
             this.instance.render(this.scene, camera.instance);
+            this.scene.autoUpdate = true;
         }
         // The CSS3D screen only shows while the lid is open. It is rendered
         // once up front regardless: that puts the screen's element (and its
@@ -377,13 +472,12 @@ export default class Renderer {
     cssPrimed = false;
 }
 
-const pause = (ms: number) =>
-    new Promise((resolve) => setTimeout(resolve, ms));
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Wait without blocking; not every driver keeps its promise, so not forever. */
-async function until(done: () => boolean) {
+async function until(done: () => boolean, every = 30) {
     const start = performance.now();
-    while (!done() && performance.now() - start < 20000) await pause(30);
+    while (!done() && performance.now() - start < 20000) await pause(every);
 }
 
 /**

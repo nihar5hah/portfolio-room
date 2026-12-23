@@ -11,6 +11,8 @@ type TextureResource = {
     optional?: boolean;
     /** Placeholder at once, real image after the room is ready: never blocks Enter. */
     lazy?: boolean;
+    /** Has a 512 px copy, `-512.webp`, for the low tier (scripts/small-textures.sh). */
+    small?: boolean;
 };
 
 type CubeTextureResource = {

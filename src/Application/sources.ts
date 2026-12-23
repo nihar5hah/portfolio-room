@@ -17,16 +17,23 @@ const sources: Resource[] = [
             lazy: true,
         },
     ]),
-    { name: 'messiJersey', type: 'texture', path: 'room/messi-10.webp' },
+    {
+        name: 'messiJersey',
+        type: 'texture',
+        path: 'room/messi-10.webp',
+        small: true,
+    },
     {
         name: 'argentinaJersey',
         type: 'texture',
         path: 'room/argentina-messi-10.webp',
+        small: true,
     },
     {
         name: 'graduationRug',
         type: 'texture',
         path: 'room/graduation-rug.webp',
+        small: true,
     },
     { name: 'barcaCrest', type: 'texture', path: 'room/fc-barcelona.svg' },
     // The room's traced light (World/BakedLight.ts).
@@ -47,6 +54,7 @@ const sources: Resource[] = [
         type: 'texture',
         path: 'room/floor-walnut.webp',
         optional: true,
+        small: true,
     },
     // Scanned wood, cloth and leather (scripts/assets/textures.py).
     ...[
@@ -72,6 +80,8 @@ const sources: Resource[] = [
             type: 'texture',
             path: `room/materials/${name}.webp`,
             optional: true,
+            // The others are 512 px already.
+            small: /^(books|walnut|boards)-/.test(name),
         }),
     ),
     // Everything built for the room (scripts/assets), and three scans.

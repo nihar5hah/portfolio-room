@@ -26,6 +26,20 @@
         <link rel="canonical" href="https://www.niharshah.me/" />
         <link rel="icon" href="/favicon.svg" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <!-- The loading screen's drawing, so it need not wait for the scripts.
+             The media queries are handheld() and its opposite (UI/blueprint.ts). -->
+        <link
+            rel="preload"
+            as="image"
+            href="/room/blueprint-small.webp?v=<%= versions['room/blueprint-small.webp'] %>"
+            media="(max-width: 767.98px), (pointer: coarse) and (hover: none)"
+        />
+        <link
+            rel="preload"
+            as="image"
+            href="/room/blueprint.webp?v=<%= versions['room/blueprint.webp'] %>"
+            media="(min-width: 768px) and (hover: hover), (min-width: 768px) and (pointer: fine), (min-width: 768px) and (pointer: none)"
+        />
         <!-- Vercel Web Analytics: anonymous page views, no cookies. No
              inline queue stub: the site sends no custom events, and the
              Content-Security-Policy allows no inline scripts. -->
@@ -58,12 +72,39 @@
                 ]
             }
         </script>
+        <!-- Without scripts the loading screen would cover the plain page. -->
+        <noscript
+            ><style>
+                #ui {
+                    display: none;
+                }
+            </style></noscript
+        >
     </head>
     <body>
         <div id="css" inert></div>
         <div id="webgl"></div>
         <div id="ui-interactive"></div>
-        <div id="ui"></div>
+        <!-- LoadingScreen's first frame, on screen before the scripts arrive.
+             React replaces it; a test keeps the two the same. -->
+        <div id="ui">
+            <main
+                class="boot-screen"
+                aria-label="Loading Nihar Shah's room"
+            >
+                <div class="bp-paper" aria-hidden="true"></div>
+                <div class="bp-shade" aria-hidden="true"></div>
+                <div class="bp-controls">
+                    <p class="bp-note">
+                        Best experienced on a laptop or desktop.
+                    </p>
+                    <div class="bp-actions">
+                        <button class="bp-enter" disabled>Loading · 0%</button>
+                        <a class="bp-plain" href="/desktop/">2D portfolio</a>
+                    </div>
+                </div>
+            </main>
+        </div>
         <noscript
             ><main
                 style="

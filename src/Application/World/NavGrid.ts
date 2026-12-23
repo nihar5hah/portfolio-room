@@ -75,15 +75,17 @@ export default class NavGrid {
     blockPoints(xs: ArrayLike<number>, zs: ArrayLike<number>, pad = 0) {
         this.distance = null;
         const hit = new Uint8Array(this.blocked.length);
+        const touched: number[] = [];
         for (let k = 0; k < xs.length; k++) {
             const i = this.index(xs[k], zs[k]);
-            if (i >= 0) hit[i] = 1;
+            if (i < 0 || hit[i]) continue;
+            hit[i] = 1;
+            touched.push(i);
         }
         // Fill small holes between sparse vertices, then grow by the pad.
         const reach = Math.ceil(pad / this.cell);
         const r2 = (pad / this.cell + 0.5) ** 2;
-        hit.forEach((h, i) => {
-            if (!h) return;
+        touched.forEach((i) => {
             const c = i % this.cols,
                 r = Math.floor(i / this.cols);
             for (let dr = -reach; dr <= reach; dr++)

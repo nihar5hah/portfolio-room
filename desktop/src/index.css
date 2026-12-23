@@ -547,30 +547,17 @@ img {
 }
 
 .os-desktop {
-    background: #0d1b2e url('./assets/wallpaper.jpg') center / cover !important;
-    /* Browsers that can choose by type get a WebP sized for the screen; the
-       others keep the JPG above. */
-    background-image: image-set(
-        url('./assets/wallpaper-1920.webp') type('image/webp'),
-        url('./assets/wallpaper.jpg') type('image/jpeg')
-    ) !important;
+    background: #0d1b2e url('./assets/wallpaper-1920.webp') center / cover !important;
 }
 @media (min-width: 1200px) and (min-resolution: 1.5dppx), (min-width: 2000px) {
     .os-desktop {
-        background-image: image-set(
-            url('./assets/wallpaper-2560.webp') type('image/webp'),
-            url('./assets/wallpaper.jpg') type('image/jpeg')
-        ) !important;
+        background-image: url('./assets/wallpaper-2560.webp') !important;
     }
 }
 /* On a phone the window covers nearly all of it: a small copy is plenty. */
 @media (max-width: 700px) {
     .os-desktop {
-        background-image: url('./assets/wallpaper-960.jpg') !important;
-        background-image: image-set(
-            url('./assets/wallpaper-960.webp') type('image/webp'),
-            url('./assets/wallpaper-960.jpg') type('image/jpeg')
-        ) !important;
+        background-image: url('./assets/wallpaper-960.webp') !important;
     }
 }
 
@@ -787,9 +774,9 @@ img {
     container: app-window / inline-size;
     border: 0;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.92);
-    backdrop-filter: blur(40px) saturate(1.6);
-    -webkit-backdrop-filter: blur(40px) saturate(1.6);
+    /* Solid, in the colour frosted glass had here: the pages cover nearly all
+       of it, and a blur is redone on every scroll and drag. */
+    background: #edeff1;
     box-shadow:
         0 0 0 0.5px rgba(0, 0, 0, 0.35),
         inset 0 0 0 0.5px rgba(255, 255, 255, 0.5),
@@ -1978,7 +1965,7 @@ html[data-theme='dark'] body {
 }
 /* Windows and chrome */
 html[data-theme='dark'] .os-window {
-    background: rgba(30, 30, 30, 0.96);
+    background: #1e1e1e;
     color: #f5f5f7;
     box-shadow:
         0 0 0 0.5px rgba(0, 0, 0, 0.8),

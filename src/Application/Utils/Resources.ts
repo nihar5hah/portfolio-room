@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {
+    GLTF,
+    GLTFLoader,
+    GLTFParser,
+} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import Application from '../Application';
 import UIEventBus from '../UI/EventBus';
@@ -71,10 +75,23 @@ export default class Resources extends EventEmitter {
 
     setLoaders() {
         this.loaders = {
-            gltfLoader: new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),
+            gltfLoader: new GLTFLoader()
+                .setMeshoptDecoder(MeshoptDecoder)
+                .register(releaseBitmaps),
             textureLoader: new THREE.TextureLoader(),
             cubeTextureLoader: new THREE.CubeTextureLoader(),
         };
+        // three.js (r137) reports nothing when a download is cut half way,
+        // and the loading screen would wait for ever: fetch the file here.
+        const { gltfLoader } = this.loaders;
+        gltfLoader.load = (url, done, _progress, failed) =>
+            void fetch(url)
+                .then((response) => {
+                    if (!response.ok) throw new Error(`${response.status}`);
+                    return response.arrayBuffer();
+                })
+                .then((file) => gltfLoader.parse(file, '', done, failed))
+                .catch(failed);
     }
 
     startLoading() {
@@ -90,8 +107,10 @@ export default class Resources extends EventEmitter {
                 this.lazySources.set(source.name, source);
                 this.sourceLoaded(source, placeholder);
             } else if (source.type === 'gltfModel') {
-                this.loaders.gltfLoader.load(
-                    assetUrl(source.path),
+                this.request(
+                    this.loaders.gltfLoader,
+                    source,
+                    source.path,
                     (file) => {
                         // Models ship Meshopt-quantized (scripts/
                         // optimize-models.mjs); raycasts, bounds and the
@@ -100,23 +119,32 @@ export default class Resources extends EventEmitter {
                         // glTF colours are linear already (World.ts).
                         file.scene.traverse((part) => {
                             const { material } = part as THREE.Mesh;
-                            for (const m of [material ?? []].flat())
+                            for (const m of [material ?? []].flat()) {
                                 m.userData.linearColor = true;
+                                // Solid things need no inside, nor a second
+                                // set of shaders for it. The scanned chairs
+                                // have thin parts seen from both sides.
+                                if (source.name !== 'scans' && !m.alphaTest)
+                                    m.side = THREE.FrontSide;
+                            }
                         });
+                        // It holds the whole file: 15 MB over all models.
+                        (file as { parser?: unknown }).parser = undefined;
                         this.sourceLoaded(source, file);
                     },
-                    undefined,
-                    () => this.sourceFailed(source),
                 );
             } else if (source.type === 'texture') {
-                this.loaders.textureLoader.load(
-                    assetUrl(source.path),
+                const low = this.application?.quality?.tier === 'low';
+                this.request(
+                    this.loaders.textureLoader,
+                    source,
+                    source.small && low
+                        ? source.path.replace('.webp', '-512.webp')
+                        : source.path,
                     (file) => {
                         file.encoding = THREE.sRGBEncoding;
                         this.sourceLoaded(source, file);
                     },
-                    undefined,
-                    () => this.sourceFailed(source),
                 );
             } else if (source.type === 'cubeTexture') {
                 this.loaders.cubeTextureLoader.load(
@@ -138,6 +166,39 @@ export default class Resources extends EventEmitter {
         };
         if (this.loaded === this.toLoad) setTimeout(fill);
         else this.on('ready', fill);
+    }
+
+    /** Load a file; one dropped request is made again before it counts. */
+    request<T>(
+        loader: {
+            load(
+                url: string,
+                done: (file: T) => void,
+                progress: undefined,
+                failed: () => void,
+            ): unknown;
+        },
+        source: Resource,
+        path: string,
+        done: (file: T) => void,
+    ) {
+        const attempt = (last: boolean) => {
+            // An error in `done` is ours, not the network's: no second try.
+            let arrived = false;
+            loader.load(
+                assetUrl(path),
+                (file) => {
+                    arrived = true;
+                    done(file);
+                },
+                undefined,
+                () => {
+                    if (last || arrived) this.sourceFailed(source);
+                    else setTimeout(attempt, 1000, true);
+                },
+            );
+        };
+        attempt(false);
     }
 
     /** Ask for a lazy texture's real image (once); a failure keeps the swatch. */
@@ -208,4 +269,50 @@ export default class Resources extends EventEmitter {
             this.trigger('ready');
         }
     }
+}
+
+/**
+ * Chrome keeps every model's pictures decoded in memory (78 MB) beside the
+ * GPU's copy. Once one is uploaded, an <img> of the same file, not decoded,
+ * takes its place: enough for three.js to upload it again after a lost
+ * context. Safari and Firefox load an <img> in the first place.
+ */
+export function releaseBitmaps(parser: GLTFParser) {
+    const stills = new WeakMap<ImageBitmap, HTMLImageElement>();
+    const loader = parser.textureLoader as THREE.ImageBitmapLoader;
+    if (loader.isImageBitmapLoader) {
+        const load = loader.load;
+        loader.load = (url, done, progress, failed) => {
+            const still = new Image();
+            const settled = new Promise((resolve) => {
+                still.onload = still.onerror = resolve;
+            });
+            still.src = url;
+            // GLTFLoader revokes the URL after `done`: have both by then.
+            const both = (bitmap: ImageBitmap) =>
+                void settled.then(() => {
+                    if (still.naturalWidth) stills.set(bitmap, still);
+                    done?.(bitmap);
+                });
+            return load.call(loader, url, both, progress, failed);
+        };
+    }
+    return {
+        name: 'releaseBitmaps',
+        afterRoot(result: GLTF) {
+            for (const texture of result.parser.associations.keys()) {
+                if (!(texture instanceof THREE.Texture)) continue;
+                const bitmap = texture.image;
+                const still = stills.get(bitmap);
+                if (!still) continue;
+                texture.onUpdate = () => {
+                    // Already swapped, or shrunk for a phone (World.ts).
+                    if (texture.image !== bitmap) return;
+                    texture.image = still;
+                    bitmap.close();
+                };
+            }
+            return null;
+        },
+    };
 }

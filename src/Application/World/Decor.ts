@@ -17,7 +17,7 @@ export default class Decor {
     dog: THREE.Group;
     husky: Husky;
     labelBlocked = false;
-    labelCheck = 0;
+    labelBeat = -1;
     nav: NavGrid;
     football: Football | undefined;
     /** Hearts and Zzz floating up from Begu. */
@@ -488,17 +488,8 @@ export default class Decor {
             }[this.husky.mood];
             const span = label.querySelector('span');
             if (span && span.textContent !== mood) span.textContent = mood;
-            if (this.app.time.elapsed - this.labelCheck > 200) {
-                this.labelCheck = this.app.time.elapsed;
-                this.labelBlocked = occluded(
-                    this.app.scene,
-                    this.app.camera.instance,
-                    this.dog.position.clone().add(new THREE.Vector3(0, 500, 0)),
-                    this.dog,
-                );
-            }
-            label.hidden =
-                this.labelBlocked ||
+            const hidden =
+                this.app.camera.currentKeyframe === 'loading' ||
                 this.app.camera.currentKeyframe === 'monitor' ||
                 this.app.camera.targetKeyframe === 'monitor' ||
                 point.z > 1 ||
@@ -506,6 +497,20 @@ export default class Decor {
                 x > innerWidth - 60 ||
                 y < 70 ||
                 y > innerHeight - 80;
+            // As for the Mac's (Computer.ts), half a beat later: never both
+            // in one frame.
+            const beat = Math.floor(this.app.time.elapsed / 200 + 0.5);
+            if (hidden || this.app.renderer?.covered) this.labelBeat = -1;
+            else if (beat !== this.labelBeat) {
+                this.labelBeat = beat;
+                this.labelBlocked = occluded(
+                    this.app.scene,
+                    this.app.camera.instance,
+                    this.dog.position.clone().add(new THREE.Vector3(0, 500, 0)),
+                    this.dog,
+                );
+            }
+            label.hidden = hidden || this.labelBlocked;
         }
     }
 }

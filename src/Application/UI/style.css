@@ -249,7 +249,7 @@ body {
     }
     html:not([data-quality='low'])
         :is(
-            .room-controls button,
+            .room-controls button:not(.enter-computer),
             .room-shortcuts button:focus-visible,
             .full-size-link,
             #begu-label,

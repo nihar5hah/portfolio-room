@@ -109,7 +109,8 @@ const THROUGH_AIR = /* glsl */ `
     vec4 bakedSlice(float slice, vec2 at) {
         vec2 cell = vec2(mod(slice, ${f(AIR_ACROSS)}), floor(slice / ${f(AIR_ACROSS)}));
         vec2 pixel = vec2(0.0, ${f(PAGES.height)}) + cell * vec2(${f(AIR.counts[0])}, ${f(AIR.counts[2])}) + at;
-        return texture2D(bakedThings, pixel / vec2(${f(THINGS.width)}, ${f(THINGS.height)}));
+        // No mipmaps to choose from; saying so lets bakedBoth skip reads.
+        return textureLod(bakedThings, pixel / vec2(${f(THINGS.width)}, ${f(THINGS.height)}), 0.0);
     }
     vec4 bakedFrom(float side, vec3 at) {
         float level = clamp(at.y - 0.5, 0.0, ${f(AIR.counts[1] - 1)});
@@ -129,6 +130,27 @@ const THROUGH_AIR = /* glsl */ `
         return bakedFrom(n.x > 0.0 ? 0.0 : 1.0, at) * w.x
             + bakedFrom(n.y > 0.0 ? 2.0 : 3.0, at) * w.y
             + bakedFrom(n.z > 0.0 ? 4.0 : 5.0, at) * w.z;
+    }
+    // How bright bakedAir is facing n, and facing plain, mostly for the
+    // reads of one: plain borrows the sides n looks at. Deep relief on a
+    // curve can turn n to another side; plain then reads its own, unless it
+    // hardly faces that way.
+    vec2 bakedBoth(vec3 p, vec3 n, vec3 plain) {
+        vec3 at = bakedCell(p);
+        vec3 grey = vec3(0.3, 0.6, 0.1);
+        vec3 sides = vec3(
+            dot(bakedFrom(n.x > 0.0 ? 0.0 : 1.0, at).rgb, grey),
+            dot(bakedFrom(n.y > 0.0 ? 2.0 : 3.0, at).rgb, grey),
+            dot(bakedFrom(n.z > 0.0 ? 4.0 : 5.0, at).rgb, grey));
+        vec3 w = plain * plain;
+        vec3 own = sides;
+        if ((n.x > 0.0) != (plain.x > 0.0) && w.x > 0.004)
+            own.x = dot(bakedFrom(plain.x > 0.0 ? 0.0 : 1.0, at).rgb, grey);
+        if ((n.y > 0.0) != (plain.y > 0.0) && w.y > 0.004)
+            own.y = dot(bakedFrom(plain.y > 0.0 ? 2.0 : 3.0, at).rgb, grey);
+        if ((n.z > 0.0) != (plain.z > 0.0) && w.z > 0.004)
+            own.z = dot(bakedFrom(plain.z > 0.0 ? 4.0 : 5.0, at).rgb, grey);
+        return vec2(dot(n * n, sides), dot(w, own));
     }`;
 
 /** Whatever is fixed to a wall shares its light: the nearest one's. */
@@ -175,6 +197,8 @@ const GLINTS = /* glsl */ `
             float far = length(way);
             way /= far;
             vec3 arrives = bakedLampLight[i] * saturate(dot(bakedUp, way)) / (far * far);
+            // Off, or behind the surface: nothing below would add to it.
+            if (max(arrives.r, max(arrives.g, arrives.b)) <= 0.0) continue;
             // In its shadow the map is darker than the lamp alone would make it.
             float seen = smoothstep(0.2, 0.75, bakedHere / (dot(arrives, bakedGrey) + 0.0002));
             // A lamp is not a point: near it, the highlight has its size.
@@ -208,6 +232,8 @@ export default class BakedLight {
     };
     /** Every lamp, for the tracer. */
     readonly lamps = LAMPS;
+    /** What to send to the GPU ahead of time. */
+    readonly pictures: THREE.Texture[];
     /** One line per piece: what stood where when the light was traced. */
     plan: string[] = [];
     private scenes: Record<Sheet, THREE.Scene>;
@@ -223,6 +249,7 @@ export default class BakedLight {
         renderer: THREE.WebGLRenderer,
         room?: THREE.Texture,
         things?: THREE.Texture,
+        plain = false,
     ) {
         const { isWebGL2, maxTextureSize } = renderer.capabilities ?? {};
         const halfFloat = [
@@ -234,14 +261,26 @@ export default class BakedLight {
         return arrived(room) &&
             arrived(things) &&
             isWebGL2 &&
-            maxTextureSize >= SHEETS.things.rows * THINGS.height &&
+            maxTextureSize >= SHEETS.things.columns * THINGS.width &&
             halfFloat.some((name) => renderer.extensions.has(name))
-            ? new BakedLight(room!, things!)
+            ? new BakedLight(
+                  room!,
+                  things!,
+                  maxTextureSize < SHEETS.things.rows * THINGS.height,
+                  plain,
+              )
             : null;
     }
 
-    constructor(room: THREE.Texture, things: THREE.Texture) {
+    /** `plain` leaves out the relief and the glints: the low tier. */
+    constructor(
+        room: THREE.Texture,
+        things: THREE.Texture,
+        tooTall = false,
+        private plain = false,
+    ) {
         const pictures = { room, things };
+        this.pictures = tooTall ? [room] : [room, things];
         this.targets = {} as Record<Sheet, THREE.WebGLRenderTarget>;
         this.scenes = {} as Record<Sheet, THREE.Scene>;
         for (const sheet of ['room', 'things'] as const) {
@@ -286,6 +325,8 @@ export default class BakedLight {
                             vec3 sum = vec3(0.0);
                             float v = 0.0;
                             for (int i = 0; i < ${TILES.length}; i++) {
+                                // A light that is off needs no reading.
+                                if (i < ${TILES.length - 1} && tints[i] == vec3(0.0)) continue;
                                 vec2 tile = vec2(float(i % ${columns}), float(i / ${columns}));
                                 v = texture2D(atlas, (tile + at) / vec2(${f(columns)}, ${f(rows)})).r;
                                 v *= v;
@@ -295,12 +336,55 @@ export default class BakedLight {
                         }`,
                 }),
             );
+            if (tooTall && sheet === 'things') this.halve(quad.material, atlas);
             quad.frustumCulled = false;
             this.scenes[sheet] = new THREE.Scene().add(quad);
         }
         this.uniforms.bakedRoom.value = this.targets.room.texture;
         this.uniforms.bakedThings.value = this.targets.things.texture;
     }
+
+    /**
+     * Chrome on Android 13 and older stops at 4096 pixels; the things are
+     * 5073 tall. There the same pixels go up as two textures, rows 0 and 1
+     * and row 2, one after the other through one canvas that is let go.
+     */
+    private halve(material: THREE.ShaderMaterial, atlas: THREE.Texture) {
+        const [upper, lower] = [atlas.clone(), atlas.clone()];
+        material.uniforms.atlas.value = upper;
+        material.uniforms.lower = { value: lower };
+        material.fragmentShader = material.fragmentShader
+            .replace(/texture2D\(atlas, /g, 'halves(')
+            .replace(
+                'uniform sampler2D atlas;',
+                /* glsl */ `uniform sampler2D atlas;
+                        uniform sampler2D lower;
+                        vec4 halves(vec2 at) {
+                            float row = at.y * ${f(SHEETS.things.rows)};
+                            return row < 2.0
+                                ? texture2D(atlas, vec2(at.x, row / 2.0))
+                                : texture2D(lower, vec2(at.x, row - 2.0));
+                        }`,
+            );
+        this.upload = (renderer) => {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d')!;
+            for (const [half, from, rows] of [
+                [upper, 0, 2],
+                [lower, 2, 1],
+            ] as const) {
+                canvas.width = SHEETS.things.columns * THINGS.width;
+                canvas.height = rows * THINGS.height;
+                ctx.drawImage(atlas.image, 0, -from * THINGS.height);
+                half.image = canvas;
+                half.needsUpdate = true;
+                renderer.initTexture(half);
+            }
+            canvas.width = canvas.height = 0;
+        };
+    }
+    private upload: ((renderer: THREE.WebGLRenderer) => void) | undefined;
+    private uploaded = false;
 
     /** One light's colour and strength; the maps are redone at `render`. */
     set(tile: BakedTile, color: THREE.Color, strength: number) {
@@ -319,10 +403,25 @@ export default class BakedLight {
         });
     }
 
+    /** Ask for the maps' shaders, and with them whatever else draws light. */
+    compile(renderer: THREE.WebGLRenderer, others: () => void) {
+        // What a shader writes to is part of it.
+        renderer.setRenderTarget(this.targets.room);
+        try {
+            for (const scene of Object.values(this.scenes))
+                renderer.compile(scene, this.camera);
+            others();
+        } finally {
+            renderer.setRenderTarget(null);
+        }
+    }
+
     /** Redo the maps if a light changed; whether they were. */
     render(renderer: THREE.WebGLRenderer) {
         if (!this.stale) return false;
         this.stale = false;
+        if (!this.uploaded) this.upload?.(renderer);
+        this.uploaded = true;
         const before = renderer.getRenderTarget();
         for (const sheet of ['room', 'things'] as const) {
             renderer.setRenderTarget(this.targets[sheet]);
@@ -335,6 +434,7 @@ export default class BakedLight {
     /** The GPU lost its memory: the maps have to be drawn again. */
     restore() {
         this.stale = true;
+        this.uploaded = false;
     }
 
     /** The lit shell by itself, for the room's reflections (RoomReflection.ts). */
@@ -456,6 +556,10 @@ export default class BakedLight {
     /** Light one mesh from the maps instead of the room's lights. */
     apply(mesh: THREE.Mesh, source: Source, varnish = false) {
         mesh.receiveShadow = mesh.castShadow = false;
+        // After the furniture, which hides much of them: three.js sorts by
+        // material before depth, so they would often be drawn for nothing.
+        if (source === 'floor' || source === 'walls' || source === 'trim')
+            mesh.renderOrder = 0.5;
         const dress = (material: THREE.Material) => {
             if (!(material instanceof THREE.MeshStandardMaterial))
                 return material;
@@ -513,9 +617,13 @@ export default class BakedLight {
         };
         const shell =
             source === 'floor' || source === 'walls' || source === 'trim';
-        const relief = !!(material.normalMap || material.bumpMap);
+        const relief =
+            !this.plain && !!(material.normalMap || material.bumpMap);
         // Cloth and matt paint have no highlights to speak of.
-        const shiny = material.roughness < 0.9 || !!material.roughnessMap;
+        // One shader for matt and shiny alike, fewer to build: matt ones skip
+        // the glints as they run. Cloth never has any.
+        const shiny =
+            !this.plain && !(material as THREE.MeshPhysicalMaterial).sheen;
         // Clamped here, not per corner: walls and floor run on past the room.
         const read =
             source === 'trim'
@@ -571,9 +679,8 @@ export default class BakedLight {
                         relief && source !== 'air'
                             ? `// The map knows how much light arrives, the air which way it comes:
                     // together they show the weave and the grain.
-                    float bakedLit = dot(bakedAir(vBakedAt + bakedFlat * 330.0, bakedUp).rgb, vec3(0.3, 0.6, 0.1));
-                    float bakedPlain = dot(bakedAir(vBakedAt + bakedFlat * 330.0, bakedFlat).rgb, vec3(0.3, 0.6, 0.1));
-                    baked.rgb *= clamp((bakedLit + 0.004) / (bakedPlain + 0.004), 0.45, 1.7);`
+                    vec2 bakedWeave = bakedBoth(vBakedAt + bakedFlat * 330.0, bakedUp, bakedFlat) + 0.004;
+                    baked.rgb *= clamp(bakedWeave.x / bakedWeave.y, 0.45, 1.7);`
                             : ''
                     }`,
                 )
@@ -593,6 +700,9 @@ export default class BakedLight {
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <lights_fragment_end>',
                     `#include <lights_fragment_end>
+                    #ifndef USE_ROUGHNESSMAP
+                    if (roughness < 0.9)
+                    #endif
                     ${GLINTS}`,
                 );
             if (varnish)
@@ -643,10 +753,14 @@ function areaOf(mesh: THREE.Mesh) {
     const { index } = mesh.geometry;
     const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
     const count = index ? index.count : position.count;
+    // Corners are shared: place each once.
+    const placed = new Float64Array(position.count * 3);
+    for (let i = 0; i < position.count; i++)
+        a.fromBufferAttribute(position, i)
+            .applyMatrix4(mesh.matrixWorld)
+            .toArray(placed, i * 3);
     const at = (v: THREE.Vector3, i: number) =>
-        v
-            .fromBufferAttribute(position, index ? index.getX(i) : i)
-            .applyMatrix4(mesh.matrixWorld);
+        v.fromArray(placed, (index ? index.getX(i) : i) * 3);
     let sum = 0;
     for (let i = 0; i < count; i += 3) {
         at(a, i);

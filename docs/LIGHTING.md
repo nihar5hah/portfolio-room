@@ -60,7 +60,7 @@ light from those once per pixel instead of looping over a dozen lamps.
   only what the glass shows, at the size it has on screen.
 - **The camera** sees through AgX (`Renderer.ts`): bright things lose their
   colour gently, so lamp light on wood does not turn orange.
-- Without WebGL 2, 5,073 px textures or the pictures themselves, the room falls
+- Without WebGL 2, 4,096 px textures or the pictures themselves, the room falls
   back to live lights and one shadow map.
 
 **Moved or added furniture keeps its old shadow until the light is traced
@@ -122,7 +122,8 @@ A wall clock right of the flag and the bedside clock both show Bangalore time
 ## Quality tiers
 
 With traced light every tier sees the same room; lower tiers save on
-resolution, fur and extras (docs/PERFORMANCE.md). On the live-light
+resolution, fur and extras, and a device that starts on low goes without the
+relief and the highlights (docs/PERFORMANCE.md). On the live-light
 fallback, medium keeps the fan light, TV glow and the two lamps, low the fan
 light and the floor lamp, and the others' share goes to the sky fill.
 

@@ -7,6 +7,14 @@ export const handheld = () =>
         !matchMedia('(hover: hover)').matches);
 
 /**
+ * Too small for the Mac on the desk, held either way: `/desktop/` opens full
+ * screen instead.
+ */
+export const tooSmallForMac = () =>
+    matchMedia('(max-width: 700px), (max-height: 500px) and (pointer: coarse)')
+        .matches;
+
+/**
  * The loading screen's drawing: a lighter copy for phones. Resources waits
  * for the same file before it starts the models.
  */

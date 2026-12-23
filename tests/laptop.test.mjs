@@ -9,7 +9,7 @@ import layout from './layout.mjs';
 const require = createRequire(import.meta.url);
 
 // Load the shipped geometry without browser-only textures. Keep the real mesh compression and transforms.
-async function geometry() {
+async function geometry(named = false) {
     const bytes = fs.readFileSync(
         new URL('../static/models/MacBook/macbook-pro-m3.glb', import.meta.url),
     );
@@ -18,12 +18,13 @@ async function geometry() {
     json.buffers[0].uri = `data:application/octet-stream;base64,${bytes.subarray(28 + length).toString('base64')}`;
     json.images = [];
     json.textures = [];
-    json.materials = [];
-    json.meshes.forEach((mesh) =>
-        mesh.primitives.forEach((primitive) => {
-            delete primitive.material;
-        }),
-    );
+    json.materials = named ? json.materials.map(({ name }) => ({ name })) : [];
+    if (!named)
+        json.meshes.forEach((mesh) =>
+            mesh.primitives.forEach((primitive) => {
+                delete primitive.material;
+            }),
+        );
     globalThis.ProgressEvent ??= class extends Event {};
     return new Promise((resolve, reject) =>
         new GLTFLoader()
@@ -376,6 +377,7 @@ test('until the Mac is first opened, the desk glows and its label pulses; after,
     };
     globalThis.innerWidth = 1280;
     globalThis.innerHeight = 720;
+    let asked = 0;
     const build = async () => {
         const app = {
             resources: {
@@ -399,7 +401,7 @@ test('until the Mac is first opened, the desk glows and its label pulses; after,
                 },
             },
             './Layout': layout,
-            '../Utils/Occlusion': { occluded: () => false },
+            '../Utils/Occlusion': { occluded: () => !++asked },
             '../Utils/StaticBatch': {
                 mergeModel: () => ({ before: 0, after: 0 }),
             },
@@ -415,6 +417,16 @@ test('until the Mac is first opened, the desk glows and its label pulses; after,
     assert.ok(glow, 'a first visit gets the glow');
     first.computer.update();
     assert.ok(classes.has('beckon'), 'and the pulsing label');
+    // What hides it is asked five times a second, and again at once when
+    // entering the room starts the clock over.
+    asked = 0;
+    const asks = [6010, 6110, 6210, 16].map((elapsed) => {
+        const before = asked;
+        first.app.time.elapsed = elapsed;
+        first.computer.update();
+        return asked - before;
+    });
+    assert.deepEqual(asks, [1, 0, 1, 1]);
     const opacities = new Set();
     for (const elapsed of [0, 700, 1500, 2200]) {
         first.app.time.elapsed = elapsed;
@@ -457,4 +469,55 @@ test('until the Mac is first opened, the desk glows and its label pulses; after,
     later.computer.update();
     assert.ok(!classes.has('beckon'));
     delete globalThis.localStorage;
+});
+
+test('the shut MacBook leaves out what its lid hides, once the room has warmed up', async () => {
+    globalThis.document = {
+        getElementById: () => null,
+        createElement: () => ({ getContext: () => null }),
+    };
+    const model = await geometry(true);
+    loadTs('../src/Application/Utils/Dequantize.ts').dequantize(model.scene);
+    const app = {
+        resources: { items: { gltfModel: { macbookModel: model } } },
+        scene: new THREE.Scene(),
+        reducedMotion: { matches: false },
+        time: { delta: 16, elapsed: 0 },
+        camera: { currentKeyframe: 'idle' },
+    };
+    const { default: Computer, INSIDE } = loadTs(
+        '../src/Application/World/Computer.ts',
+        {
+            '../Application': {
+                default: class {
+                    constructor() {
+                        return app;
+                    }
+                },
+            },
+            './Layout': layout,
+            '../Utils/Occlusion': {},
+            '../Utils/StaticBatch': loadTs(
+                '../src/Application/Utils/StaticBatch.ts',
+            ),
+        },
+    );
+    const computer = new Computer();
+    // A new export of the model would rename them.
+    assert.deepEqual(
+        computer.inside.map((part) => part.material.name).sort(),
+        [...INSIDE].sort(),
+        'each is one part of the shipped model',
+    );
+    const drawn = () => {
+        computer.update();
+        return computer.inside.filter((part) => part.visible).length;
+    };
+    assert.equal(drawn(), 0);
+    // A GPU that was lost needs their shaders again.
+    computer.showInside();
+    assert.ok(computer.inside.every((part) => part.visible));
+    assert.equal(drawn(), 0);
+    app.camera.currentKeyframe = 'monitor';
+    assert.equal(drawn(), INSIDE.size, 'there from the first frame it opens');
 });

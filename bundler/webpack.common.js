@@ -41,6 +41,7 @@ function assetVersions() {
 }
 const HtmlPlugin = require('html-webpack-plugin');
 const CSSPlugin = require('mini-css-extract-plugin');
+const versions = assetVersions();
 module.exports = {
     entry: { room: './src/script.ts', desktop: './desktop/src/index.tsx' },
     output: {
@@ -121,10 +122,15 @@ module.exports = {
             ],
         }),
         new webpack.DefinePlugin({
-            __ASSET_VERSIONS__: JSON.stringify(assetVersions()),
+            __ASSET_VERSIONS__: JSON.stringify(versions),
         }),
         new CSSPlugin({ filename: '[name].[contenthash].css' }),
-        new HtmlPlugin({ template: 'src/index.html', chunks: ['room'] }),
+        new HtmlPlugin({
+            template: 'src/index.html',
+            chunks: ['room'],
+            // For the preloads, whose URLs must be assetUrl()'s exactly.
+            templateParameters: { versions },
+        }),
         new HtmlPlugin({
             template: 'desktop/public/index.html',
             filename: 'desktop/index.html',

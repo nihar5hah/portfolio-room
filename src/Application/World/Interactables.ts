@@ -172,6 +172,13 @@ export default class Interactables {
                     disarm();
                 return;
             }
+            // Looking around: no label then, and no need to look for one.
+            if (event.buttons) {
+                hover = null;
+                document.body.classList.remove('over-object');
+                label.hidden = true;
+                return;
+            }
             hover = event;
             if (scheduled) return;
             scheduled = true;

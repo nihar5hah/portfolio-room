@@ -13,11 +13,27 @@ const SIZES: Record<string, [width: number, height: number]> = {
     '/projects/room.webp': [1440, 900],
     '/projects/t3-swap.webp': [1280, 800],
 };
-export function ProjectImage({ project }: { project: Project }) {
+export function ProjectImage({
+    project,
+    card = false,
+    lazy = false,
+}: {
+    project: Project;
+    /** The 960 px copy (optimize-images.mjs): sharp in a card on any screen. */
+    card?: boolean;
+    lazy?: boolean;
+}) {
     const [width, height] = SIZES[project.image] ?? [1440, 864];
     return (
         <img
-            src={project.image}
+            // Before src: React sets attributes in order, and src starts the fetch.
+            loading={lazy ? 'lazy' : undefined}
+            decoding={lazy ? 'async' : undefined}
+            src={
+                card
+                    ? project.image.replace(/\.webp$/, '-960.webp')
+                    : project.image
+            }
             alt={project.imageAlt}
             width={width}
             height={height}
@@ -26,10 +42,16 @@ export function ProjectImage({ project }: { project: Project }) {
 }
 
 /** A featured project: picture first, then what it is and what came of it. */
-export function ProjectCard({ project: p }: { project: Project }) {
+export function ProjectCard({
+    project: p,
+    lazy,
+}: {
+    project: Project;
+    lazy?: boolean;
+}) {
     return (
         <Link className="project-card" to={'/projects/' + p.id}>
-            {p.image && <ProjectImage project={p} />}
+            {p.image && <ProjectImage project={p} card lazy={lazy} />}
             <div className="project-card-copy">
                 <h3>{p.name}</h3>
                 <p>{p.summary}</p>

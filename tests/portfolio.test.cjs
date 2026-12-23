@@ -129,6 +129,30 @@ test('project pictures exist and reserve their real shape', () => {
     }
 });
 
+test('project cards show the 960 px copy; only the Projects page waits to load it', () => {
+    const pictures = (url) =>
+        [...render(url).matchAll(/<img[^>]*>/g)].map(([tag]) => tag);
+    const cards = pictures('/projects');
+    assert.equal(cards.length, data.projects.filter((p) => p.featured).length);
+    for (const tag of cards)
+        assert.match(tag, /loading="lazy" decoding="async" src=/);
+    const home = pictures('/');
+    assert.equal(home.length, 1);
+    assert.doesNotMatch(home[0], /loading=/);
+    for (const tag of [...cards, ...home])
+        assert.match(tag, /src="\/projects\/[\w-]+-960\.webp"/);
+    for (const { id, image } of data.projects) {
+        if (!image) continue;
+        assert.ok(render('/projects/' + id).includes(`src="${image}"`), id);
+        const copy = image.replace('.webp', '-960.webp');
+        assert.equal(
+            webpSize(path.join(root, 'static', copy))[0],
+            960,
+            `${copy}: node desktop/scripts/optimize-images.mjs`,
+        );
+    }
+});
+
 test('every page renders its data, with one heading and nothing undefined', () => {
     const urls = [
         ...Object.keys(PAGES).filter((path) => !path.includes(':')),
@@ -275,7 +299,10 @@ test('production room and desktop include resolvable entry assets and original r
     for (const entry of ['index.html', 'desktop/index.html']) {
         const html = fs.readFileSync(path.join(root, 'dist', entry), 'utf8');
         for (const [, asset] of html.matchAll(/(?:src|href)="(\/[^"#]+)"/g))
-            assert.ok(fs.existsSync(path.join(root, 'dist', asset)), asset);
+            assert.ok(
+                fs.existsSync(path.join(root, 'dist', asset.split('?')[0])),
+                asset,
+            );
         assert.doesNotMatch(html, /googletagmanager|os\.henryheffernan\.com/);
     }
     assert.equal(

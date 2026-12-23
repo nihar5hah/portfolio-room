@@ -68,12 +68,15 @@ export default class Weather {
     nextFlash = 8;
     flashes: number[] = [];
     timer: ReturnType<typeof setInterval> | undefined;
+    /** Nobody is in the room yet: the weather need not roll in. */
+    unseen = true;
     reducedMotion =
         typeof matchMedia === 'function'
             ? matchMedia('(prefers-reduced-motion: reduce)')
             : null;
 
     constructor(start = true) {
+        bus.on('loadingScreenDone', () => (this.unseen = false));
         const query =
             typeof location !== 'undefined'
                 ? new URLSearchParams(location.search).get('weather')
@@ -81,11 +84,6 @@ export default class Weather {
         const forced = query && OVERRIDES[query.toLowerCase()];
         if (forced) {
             this.set(weatherOf(forced));
-            // Checking a look: start there rather than easing in.
-            this.level = {
-                rain: this.target.rain,
-                overcast: this.target.overcast,
-            };
             return;
         }
         if (!start) return;
@@ -114,7 +112,9 @@ export default class Weather {
 
     set(state: WeatherState) {
         this.target = state;
-        // Deferred, so listeners built after the room (the audio) hear it too.
+        if (this.unseen)
+            this.level = { rain: state.rain, overcast: state.overcast };
+        // Deferred: an overridden reading comes before anyone can listen.
         setTimeout(() => bus.dispatch('weather', state), 0);
     }
 

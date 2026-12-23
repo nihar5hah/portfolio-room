@@ -1417,6 +1417,43 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         environment.practicals.some(({ light }) => light.intensity > 1),
         'waking up turns them back on',
     );
+    // Reflections: the flag's lamp has no shape in them, so they wait for the
+    // end of its fade and are redrawn once. A lamp that shows can't wait.
+    let reflected = 0;
+    const shapes = {};
+    for (const name of 'window tv neon hall floorLamp cove'.split(' '))
+        shapes[name] = new THREE.MeshBasicMaterial();
+    environment.reflection = Object.assign(
+        Object.create(world('RoomReflection.ts').default.prototype),
+        { shapes, render: () => ++reflected },
+    );
+    environment.baked.render = () => true;
+    app.renderer = { instance: {} };
+    app.scene = new THREE.Scene();
+    environment.lightingKey = '';
+    environment.update();
+    assert.equal(reflected, 1, 'at once the first time, or after a lost GPU');
+    environment.flagLightTarget = 0.25;
+    let steps = 0;
+    for (; environment.flagLightScale !== 0.25; steps++) {
+        assert.equal(reflected, 1, 'not on every step');
+        environment.update();
+    }
+    assert.ok(steps > 10);
+    for (let frame = 0; frame < 3; frame++) environment.update();
+    assert.equal(reflected, 2, 'once it has settled');
+    environment.switches = Object.fromEntries(
+        ['floorLamp', 'deskLamp', 'bedside'].map((lamp) => [
+            lamp,
+            { manual: null, level: 1 },
+        ]),
+    );
+    environment.toggleLamp('floorLamp');
+    environment.update();
+    assert.equal(reflected, 3, 'a clicked lamp shows straight away');
+    environment.switches = undefined;
+    environment.flagLightTarget = 1;
+    app.renderer = app.scene = undefined;
     // By day the lamps are off and the sun does the work.
     environment.now = () => ist(15);
     environment.sky = undefined;

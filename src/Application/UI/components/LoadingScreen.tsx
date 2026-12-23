@@ -60,7 +60,13 @@ export default function LoadingScreen() {
         setArrived(drafted(app.resources.loaded, app.resources.toLoad, lazy));
         setReady(!!app.renderer?.ready);
         setFailed(app.resources.failed);
-        const offError = eventBus.on('resourceError', () => setFailed(true));
+        const offError = eventBus.on('resourceError', () => {
+            setFailed(true);
+            // The room could not be rebuilt mid-visit: back here to say so.
+            setLeaving(false);
+            setGone(false);
+            document.getElementById('ui')!.style.pointerEvents = '';
+        });
         const onResize = () => {
             setMobile(handheld());
             setSpan(visibleSpan(innerWidth, innerHeight));

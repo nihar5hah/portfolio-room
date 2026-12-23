@@ -69,9 +69,19 @@ export default class RoomReflection {
             shape('cove', pane(w, 160), [x, 7050, z], turn);
     }
 
-    /** How bright one of the shapes is. */
+    compile() {
+        this.renderer.compile(
+            this.scene,
+            this.camera.children[0] as THREE.Camera,
+        );
+        this.pmrem.compileCubemapShader();
+    }
+
+    /** How bright one of the shapes is; whether that is new. */
     set(name: string, color: THREE.Color, strength: number) {
-        this.shapes[name]?.color.copy(color).multiplyScalar(strength);
+        const own = this.shapes[name].color;
+        const before = own.clone();
+        return !own.copy(color).multiplyScalar(strength).equals(before);
     }
 
     /** The room as it is lit now, for `scene.environment`. */

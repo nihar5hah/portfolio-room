@@ -6,7 +6,7 @@ import * as THREE from 'three';
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
 
-function load(file) {
+function load(file, stub = require) {
     const exports = {};
     new Function(
         'require',
@@ -23,7 +23,7 @@ function load(file) {
                 },
             },
         ).outputText,
-    )((name) => (name === 'three' ? THREE : require(name)), exports);
+    )((name) => (name === 'three' ? THREE : stub(name)), exports);
     return exports;
 }
 
@@ -65,8 +65,68 @@ test('the starting tier fits the device: budget phones low, phones and laptops m
             },
             'medium',
         ],
-        // iPhone: masked GPU, no deviceMemory.
-        [{ touch: true, screen: 390, cores: 6, gpu: 'Apple GPU' }, 'medium'],
+        // iPhone: masked GPU, no deviceMemory, and Safari says 4 cores.
+        [{ touch: true, screen: 390, cores: 4, gpu: 'Apple GPU' }, 'medium'],
+        // Pixel 9 and a UHD 770 desktop, as Firefox names them.
+        [
+            {
+                touch: true,
+                screen: 412,
+                cores: 8,
+                gpu: 'Mali-T760, or similar',
+            },
+            'medium',
+        ],
+        [
+            {
+                cores: 16,
+                gpu: 'ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0), or similar',
+            },
+            'medium',
+        ],
+        // Pixel 10, and the old chips that share its maker.
+        [
+            {
+                touch: true,
+                screen: 412,
+                cores: 8,
+                memory: 8,
+                gpu: 'PowerVR D-Series DXT-48-1536',
+            },
+            'medium',
+        ],
+        [
+            { touch: true, screen: 360, cores: 8, gpu: 'PowerVR Rogue GE8320' },
+            'low',
+        ],
+        // Macs: Safari hides the chip, Firefox calls them all M1.
+        [{ cores: 8, gpu: 'Apple GPU', astc: true }, 'high'],
+        [{ cores: 8, gpu: 'Apple GPU', astc: false }, 'medium'],
+        [{ cores: 10, gpu: 'Apple M1, or similar' }, 'high'],
+        [
+            {
+                cores: 8,
+                gpu: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)',
+            },
+            'medium',
+        ],
+        // Ryzen laptops' built-in graphics, and a real Radeon.
+        [
+            {
+                cores: 12,
+                memory: 8,
+                gpu: 'ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+            },
+            'medium',
+        ],
+        [
+            {
+                cores: 12,
+                memory: 8,
+                gpu: 'ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+            },
+            'high',
+        ],
         // Laptop on integrated Intel graphics.
         [
             {
@@ -101,15 +161,26 @@ test('each tier trades resolution, shadows, lights and effects', () => {
     const { settingsFor } = load('Utils/Quality.ts');
     const phone = device({ touch: true, screen: 390, devicePixelRatio: 3 });
     const low = settingsFor('low', phone);
-    assert.equal(low.antialias, false);
+    assert.equal(low.antialias, true, 'phones smooth edges on-chip');
+    assert.equal(settingsFor('low', device({})).antialias, false);
     assert.ok(low.maxPixelRatio <= 1 && low.minPixelRatio < low.maxPixelRatio);
     assert.equal(low.shadowInterval, 0, 'shadows drawn once and kept');
     assert.equal(low.dynamicShadows, false);
     assert.equal(low.lights, 'minimal');
     assert.equal(low.preloadDesktop, false);
     const medium = settingsFor('medium', phone);
-    assert.ok(medium.maxPixelRatio <= 1.25);
+    // Smooth edges, and no climbing: it only warms the phone.
+    assert.equal(medium.antialias, true);
+    assert.equal(medium.maxPixelRatio, 1.5);
     assert.equal(medium.lights, 'key');
+    // A 1080p laptop at 125% is not a phone.
+    const laptop = settingsFor(
+        'medium',
+        device({ screen: 864, devicePixelRatio: 1.25 }),
+    );
+    assert.equal(laptop.antialias, true);
+    assert.equal(laptop.preloadDesktop, true);
+    assert.equal(laptop.maxPixelRatio, 1.25);
     const high = settingsFor('high', device({ devicePixelRatio: 1.25 }));
     assert.equal(high.antialias, true);
     assert.equal(high.lights, 'all');
@@ -144,8 +215,15 @@ test('the governor lowers resolution first, then the tier, and recovers slowly',
         }
         return changes;
     };
-    // Hitches and tab switches are not load.
-    assert.deepEqual(run(400, 20), []);
+    // Hitches and tab switches are not load...
+    for (let i = 0; i < 40; i++)
+        assert.deepEqual([...run(400, 0.4), ...run(16.7, 0.4)], []);
+    // ...but nothing else than that is: a browser without a GPU.
+    const software = new Governor(settings.maxPixelRatio, settings);
+    let least = settings.maxPixelRatio;
+    for (let i = 0; i < 120; i++)
+        least = software.frame(400)?.pixelRatio ?? least;
+    assert.equal(least, settings.minPixelRatio);
     const slow = run(40, 30);
     const ratios = slow.filter((c) => c.pixelRatio).map((c) => c.pixelRatio);
     assert.ok(ratios.length >= 2, 'steps resolution down');
@@ -169,30 +247,38 @@ test('the governor lowers resolution first, then the tier, and recovers slowly',
     assert.deepEqual(run(16.7, 20), []);
 });
 
-test('a browser capped at 30 fps keeps its resolution; a slow GPU still gives some up', () => {
+/**
+ * A visit as Quality.ts runs it: `cost` is the GPU's time (ms) for a
+ * given pixel ratio, `cap` the shortest frame the browser allows.
+ */
+function visit(info, tier, cost) {
     const { Governor, lowerTier, settingsFor } = load('Utils/Quality.ts');
-    /**
-     * A visit as Quality.ts runs it: `cost` is the GPU's time (ms) for a
-     * given pixel ratio, `cap` the shortest frame the browser allows.
-     */
-    const visit = (info, tier, cost) => {
-        let settings = settingsFor(tier, info);
-        const governor = new Governor(settings.maxPixelRatio, settings);
-        const run = (seconds, cap = 1000 / 60) => {
-            for (let t = 0; t < seconds * 1000; ) {
-                // Frames wait for the next screen refresh.
-                const ms =
-                    Math.ceil(cost(governor.pixelRatio) / cap - 1e-9) * cap;
-                t += ms;
-                if (governor.frame(ms)?.tier && settings.tier !== 'low') {
-                    settings = settingsFor(lowerTier(settings.tier), info);
-                    governor.retier(settings);
-                }
+    let settings = settingsFor(tier, info);
+    const governor = new Governor(settings.maxPixelRatio, settings);
+    const changes = [];
+    let now = 0;
+    const run = (seconds, cap = 1000 / 60) => {
+        for (const end = now + seconds * 1000; now < end; ) {
+            // Frames wait for the next screen refresh.
+            const ms = Math.ceil(cost(governor.pixelRatio) / cap - 1e-9) * cap;
+            // Time.ts reads the clock in whole milliseconds.
+            const change = governor.frame(
+                Math.floor(now + ms) - Math.floor(now),
+            );
+            now += ms;
+            if (change) changes.push(now / 1000);
+            if (change?.tier && settings.tier !== 'low') {
+                settings = settingsFor(lowerTier(settings.tier), info);
+                governor.retier(settings);
             }
-            return [governor.pixelRatio, settings.tier];
-        };
-        return { run, governor };
+        }
+        return [governor.pixelRatio, settings.tier];
     };
+    return { run, governor, changes };
+}
+
+test('a browser capped at 30 fps keeps its resolution; a slow GPU still gives some up', () => {
+    const { settingsFor } = load('Utils/Quality.ts');
     const capped = 1000 / 30;
     const retina = device({ devicePixelRatio: 2 });
     const monitor = device({ devicePixelRatio: 1 });
@@ -203,16 +289,28 @@ test('a browser capped at 30 fps keeps its resolution; a slow GPU still gives so
         [phone, 'medium'],
         [phone, 'low'],
     ]) {
-        const start = settingsFor(tier, info).maxPixelRatio;
-        const quick = visit(info, tier, () => 5);
-        assert.deepEqual(quick.run(10, capped), [start, tier], 'soon back');
-        assert.deepEqual(quick.run(60, capped), [start, tier], 'and stays');
-        assert.deepEqual(quick.run(60), [start, tier], 'the cap ends');
+        const { maxPixelRatio: max } = settingsFor(tier, info);
+        const full = (now, message) =>
+            assert.deepEqual(now, [max, tier], message);
+        // 48 Hz: a laptop's screen saving power. 50 Hz is never quite 50.
+        for (const cap of [capped, 1000 / 48, 1000 / 49.95]) {
+            const quick = visit(info, tier, () => 5);
+            assert.deepEqual(quick.run(10, cap), [max, tier], 'soon back');
+            assert.deepEqual(quick.run(60, cap), [max, tier], 'and stays');
+            full(quick.run(60), 'the cap ends');
+        }
         // The cap ends halfway through the test: it climbs back up.
         const cut = visit(info, tier, () => 5);
         cut.run(4, capped);
-        assert.ok(cut.governor.pixelRatio < start, 'being tested');
-        assert.deepEqual(cut.run(120), [start, tier]);
+        assert.ok(cut.governor.pixelRatio < max, 'being tested');
+        full(cut.run(120), 'climbs back');
+    }
+    // It begins, or ends, partway through a window.
+    for (const seconds of [10, 10.5, 11, 11.5]) {
+        const late = visit(retina, 'high', () => 5);
+        late.run(seconds);
+        assert.deepEqual(late.run(seconds, capped), [2, 'high']);
+        assert.deepEqual(late.run(20), [2, 'high']);
     }
     // 30 ms of pixels at full resolution, shown every other refresh: the
     // same 33.3 ms, but fewer pixels help.
@@ -233,6 +331,50 @@ test('a browser capped at 30 fps keeps its resolution; a slow GPU still gives so
     assert.ok(later.run(20, capped)[0] < 2);
 });
 
+test('the governor settles at the highest resolution that holds 60 fps', () => {
+    const { settingsFor } = load('Utils/Quality.ts');
+    const retina = device({ devicePixelRatio: 2 });
+    const phone = device({ touch: true, screen: 390, devicePixelRatio: 3 });
+    let tried = 0;
+    for (const [info, tier] of [
+        [retina, 'high'],
+        [retina, 'medium'],
+        [phone, 'medium'],
+    ])
+        for (let fixed = 2; fixed <= 10; fixed += 2)
+            for (let full = 14; full <= 50; full += 2) {
+                // `full` ms at 2x, of which `fixed` whatever the resolution.
+                const { minPixelRatio: min, maxPixelRatio: max } = settingsFor(
+                    tier,
+                    info,
+                );
+                const share = (full - fixed) / 4;
+                const holds = Math.sqrt((1000 / 60 - fixed) / share);
+                if (holds < min) continue; // a lower tier's job
+                tried++;
+                const { run, changes } = visit(
+                    info,
+                    tier,
+                    (ratio) => fixed + share * ratio ** 2,
+                );
+                const [ratio, now] = run(180);
+                const best = Math.min(holds, max);
+                const what = `${tier} ${fixed}+${full}: ${ratio}, best ${best}`;
+                assert.equal(now, tier, what);
+                assert.ok(ratio > best / 1.11 && ratio < best * 1.11, what);
+                assert.ok(changes.filter((t) => t > 120).length <= 2, what);
+            }
+    assert.ok(tried > 100);
+});
+
+test('one long frame in three is too slow, though most frames are quick', () => {
+    const { Governor, settingsFor } = load('Utils/Quality.ts');
+    const settings = settingsFor('high', device());
+    const governor = new Governor(settings.maxPixelRatio, settings);
+    for (let i = 0; i < 300; i++) governor.frame(i % 3 ? 16.7 : 33.3);
+    assert.ok(governor.pixelRatio < settings.maxPixelRatio);
+});
+
 test('quality honours ?quality=, reports changes and never drops below low', () => {
     const { default: Quality } = load('Utils/Quality.ts');
     const strong = device({ cores: 16, memory: 32, gpu: 'NVIDIA GeForce' });
@@ -249,6 +391,174 @@ test('quality honours ?quality=, reports changes and never drops below low', () 
     for (let i = 0; i < 60 * 60; i++) pinned.frame(60);
     assert.equal(pinned.tier, 'high', 'a forced tier stays put');
     assert.ok(pinned.pixelRatio < pinned.settings.maxPixelRatio);
+});
+
+/** The room's Application with stand-ins for everything it starts. */
+function application(parts = {}) {
+    globalThis.window = {
+        matchMedia: () => ({ matches: false }),
+        addEventListener: (type, fn) => (window[type] = fn),
+        location: { search: '' },
+    };
+    globalThis.document = {
+        documentElement: { dataset: {} },
+        timeline: { currentTime: 0 },
+    };
+    const made = [];
+    const ticks = [];
+    const calls = [];
+    const { default: Application } = load('Application.ts', (name) => {
+        const part = name.split('/').at(-1);
+        return {
+            default: class {
+                static on() {}
+                constructor() {
+                    made.push(part);
+                    Object.assign(
+                        this,
+                        { on() {}, update() {}, resize() {} },
+                        parts[part],
+                    );
+                    if (part === 'Time') this.on = (_, fn) => ticks.push(fn);
+                    if (part === 'Quality') {
+                        this.onChange = () => undefined;
+                        this.frame = (ms) => calls.push(['judge', ms]);
+                    }
+                    if (part === 'Camera')
+                        this.createControls = () => undefined;
+                    if (part === 'Renderer') {
+                        if (parts.webgl === false) throw new Error('no WebGL');
+                        this.ready = true;
+                        this.update = () => calls.push(['draw']);
+                    }
+                }
+            },
+        };
+    });
+    const start = () => {
+        const app = new Application();
+        app.measuring = true;
+        /** One refresh of the screen, `ms` after the last. */
+        const tick = (ms) => {
+            document.timeline.currentTime += ms;
+            app.time.delta = ms;
+            ticks.forEach((fn) => fn());
+        };
+        return { app, tick };
+    };
+    return { start, made, calls };
+}
+
+test('without WebGL nothing of the room is downloaded', () => {
+    const { start, made } = application({ webgl: false });
+    assert.throws(start, /no WebGL/);
+    assert.ok(!made.includes('Resources'));
+});
+
+test('a frame is judged before it is drawn, and not at all while seated at the Mac', () => {
+    const { start, calls } = application({
+        Quality: { tier: 'high', device: { touch: false } },
+    });
+    const { app, tick } = start();
+    tick(16);
+    // A new resolution clears the canvas: the drawing has to come after.
+    assert.deepEqual(calls.splice(0), [['judge', 16], ['draw']]);
+    app.renderer.monitor = true;
+    tick(16);
+    assert.deepEqual(calls.splice(0), [['draw']]);
+    // Nor while a lost GPU is away, or the room is being built again.
+    app.renderer.monitor = false;
+    for (const state of [{ lost: true }, { lost: false, ready: false }]) {
+        Object.assign(app.renderer, state);
+        tick(400);
+        assert.deepEqual(calls.splice(0), [['draw']]);
+    }
+});
+
+test('phones at 120 Hz draw 60 frames a second, and all of them under a finger', () => {
+    const drawn = (hz, touch, tier, finger) => {
+        const { start, calls } = application({
+            Quality: { tier, device: { touch } },
+        });
+        const { tick } = start();
+        const second = () => {
+            calls.length = 0;
+            for (let i = 0; i < hz; i++) tick(1000 / hz);
+            return calls.filter(([what]) => what === 'draw').length;
+        };
+        if (!finger) {
+            const frames = second();
+            // The time that passed is all accounted for.
+            const judged = calls.filter(([what]) => what === 'judge');
+            const total = judged.reduce((sum, [, ms]) => sum + ms, 0);
+            assert.ok(Math.abs(total - 1000) < 20, `${total}`);
+            return frames;
+        }
+        window.touchstart({ touches: [1], timeStamp: 0 });
+        assert.equal(second(), hz, 'finger down');
+        window.touchend({
+            touches: [],
+            timeStamp: document.timeline.currentTime,
+        });
+        assert.ok(second() > hz - 2, 'gliding to a stop');
+        return second();
+    };
+    assert.equal(drawn(120, true, 'medium'), 60);
+    assert.equal(drawn(120, true, 'medium', true), 60);
+    assert.equal(drawn(90, true, 'medium'), 90);
+    assert.equal(drawn(60, true, 'low'), 60);
+    assert.equal(drawn(120, true, 'high'), 120);
+    assert.equal(drawn(120, false, 'medium'), 120);
+    // A resize clears the canvas: the next refresh is not skipped.
+    const { start, calls } = application({
+        Quality: { tier: 'medium', device: { touch: true } },
+    });
+    const { app, tick } = start();
+    tick(1000 / 120);
+    app.resize();
+    calls.length = 0;
+    tick(1000 / 120);
+    assert.ok(calls.some(([what]) => what === 'draw'));
+});
+
+test('a phone redraws the mirror every other frame, but never shows a part it has not drawn', () => {
+    const { default: Mirror } = load('World/Mirror.ts');
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(1000, 3000));
+    const scene = new THREE.Scene().add(glass);
+    scene.updateMatrixWorld(true);
+    const camera = new THREE.PerspectiveCamera(35, 0.46, 40, 90000);
+    let drawn = 0;
+    const renderer = {
+        outputEncoding: THREE.sRGBEncoding,
+        shadowMap: {},
+        getRenderTarget: () => null,
+        setRenderTarget() {},
+        getDrawingBufferSize: (size) => size.set(590, 1278),
+        render: () => drawn++,
+    };
+    /** Which of these frames redraw it, looking this far (radians) aside. */
+    const frames = (mirror, turns) =>
+        turns.map((turn) => {
+            camera.position.set(0, 0, 9000);
+            camera.rotation.y = turn;
+            camera.updateMatrixWorld();
+            drawn = 0;
+            mirror.draw(scene, camera);
+            return drawn;
+        });
+    const inView = [0, 0.01, 0.02, 0.03, 0.04, 0.05];
+    const phone = new Mirror(glass, renderer, true, true);
+    assert.deepEqual(frames(phone, inView), [1, 0, 1, 0, 1, 0]);
+    // The screen ends 0.14 to either side: the glass runs off it.
+    const edge = [0.17, 0.165, 0.16, 0.155, 0.15];
+    frames(phone, [0.16]);
+    assert.deepEqual(frames(phone, edge), [1, 1, 1, 1, 1], 'cut by the edge');
+    assert.deepEqual(frames(phone, [1, 1.1, 0]), [0, 0, 1], 'back at once');
+    assert.deepEqual(frames(phone, [2, 0]), [0, 1], 'every time');
+    const computer = new Mirror(glass, renderer, false, true);
+    assert.deepEqual(frames(computer, inView), [1, 1, 1, 1, 1, 1]);
+    const rest = frames(computer, [0.05, 0.05, 0.05, 0.05]);
+    assert.equal(rest.filter(Boolean).length, 2, 'half of them at rest');
 });
 
 test('static batching merges a group’s unnamed pieces per material and keeps everything else', () => {
@@ -304,6 +614,32 @@ test('static batching merges a group’s unnamed pieces per material and keeps e
     assert.equal(hit.object.parent, shelf);
 });
 
+test('a new resolution or window size is drawn at once, seated too', () => {
+    const exports = load('Renderer.ts', () => ({ default: class {} }));
+    const room = Object.create(exports.default.prototype);
+    let cleared = 0;
+    const instance = {
+        getPixelRatio: () => 2,
+        setPixelRatio: () => cleared++,
+        setSize: () => cleared++,
+    };
+    Object.assign(room, {
+        frame: 7,
+        sizes: {},
+        instance,
+        cssInstance: instance,
+        application: { quality: { pixelRatio: 2 } },
+    });
+    room.applyQuality({});
+    assert.deepEqual([room.frame, cleared], [7, 0], 'nothing to do');
+    room.application.quality.pixelRatio = 1.5;
+    room.applyQuality({});
+    assert.deepEqual([room.frame, cleared], [0, 1]);
+    room.frame = 7;
+    room.resize();
+    assert.equal(room.frame, 0);
+});
+
 test('every shader is asked for at once, none is waited for, and a lost or broken GPU is noticed', async () => {
     const events = [];
     const exports = {};
@@ -351,6 +687,23 @@ test('every shader is asked for at once, none is waited for, and a lost or broke
     const scene = new THREE.Scene();
     const programs = [];
     const own = new Map();
+    const properties = { get: (material) => own.get(material) ?? {} };
+    // A material's program, asked for the way three.js does.
+    const ask = (material) => {
+        const uniforms = new Uniforms(gl, { asked: 0 });
+        const program = {
+            program: { asked: 0 },
+            getUniforms: () => uniforms,
+            getAttributes: () => (program.read = true),
+        };
+        programs.push(program);
+        own.set(material, {
+            currentProgram: program,
+            uniforms: { 0: {}, 2: {} },
+            uniformsList: [],
+        });
+        properties.get(material);
+    };
     for (let i = 0; i < 5; i++)
         scene.add(
             new THREE.Mesh(
@@ -359,55 +712,89 @@ test('every shader is asked for at once, none is waited for, and a lost or broke
             ),
         );
     let drawn = 0;
+    const order = [];
+    const maps = new THREE.MeshBasicMaterial();
     const room = Object.create(exports.default.prototype);
     Object.assign(room, {
         scene,
-        camera: {},
+        camera: { instance: new THREE.PerspectiveCamera() },
         ready: false,
+        application: {
+            world: {
+                environment: {
+                    prepare: () => ask(maps),
+                    studio: () => order.push('studio'),
+                    lighting() {
+                        assert.equal(own.get(maps).uniformsList.length, 2);
+                        order.push('light');
+                    },
+                },
+            },
+        },
         instance: {
             shadowMap: {},
             info: { programs },
-            properties: { get: (material) => own.get(material) ?? {} },
+            properties,
             getContext: () => gl,
             initTexture() {},
+            setRenderTarget() {},
             compile: () =>
-                scene.children.forEach(({ material }) => {
-                    const uniforms = new Uniforms(gl, { asked: 0 });
-                    const program = {
-                        program: { asked: 0 },
-                        getUniforms: () => uniforms,
-                    };
-                    programs.push(program);
-                    own.set(material, {
-                        currentProgram: program,
-                        uniforms: { 0: {}, 2: {} },
-                        uniformsList: [],
-                    });
-                }),
-            render: () => {
+                scene.children.forEach(({ material }) => ask(material)),
+            render: (_, camera) => {
                 drawn++;
                 for (const { uniformsList } of own.values())
                     assert.equal(uniformsList.length, 2, 'real by now');
+                assert.ok(programs.every(({ read }) => read));
+                const shown = scene.children.filter((mesh) =>
+                    mesh.layers.test(camera.layers),
+                );
+                order.push(shown.length);
             },
         },
     });
     await room.warmUp();
     assert.equal(waited, 0);
-    assert.equal(drawn, 1);
+    // One shader, then two, then the rest; and the whole room at the end.
+    assert.deepEqual(order, ['studio', 'light', 1, 2, 2, 5]);
+    assert.ok(scene.children.every((mesh) => mesh.frustumCulled));
+    assert.ok(scene.children.every((mesh) => mesh.layers.mask === 1));
     assert.deepEqual([room.ready, events], [true, ['roomReady']]);
 
-    // The GPU is lost halfway: everything again, once it is back.
-    Object.assign(room, { ready: false, losses: 0 });
-    room.instance.render = () => {
-        if (room.losses++ === 0) {
+    // The GPU is lost: everything again, once it is back. Before the start...
+    const again = async (lose) => {
+        Object.assign(room, { ready: false, lost: false });
+        order.length = 0;
+        const losses = room.losses;
+        const back = () => (room.lost = false);
+        lose(() => {
             room.lost = true;
-            setTimeout(() => (room.lost = false), 10);
-        } else room.losses--;
-        drawn++;
+            room.losses++;
+            return back;
+        });
+        await room.warmUp();
+        assert.ok(room.ready && !room.lost && room.losses > losses);
+        assert.equal(order.at(-1), 5, 'the whole room was drawn');
+        return order.filter((step) => step === 'light').length;
     };
-    drawn = 0;
-    await room.warmUp();
-    assert.deepEqual([drawn, room.ready], [2, true]);
+    room.losses = 0;
+    room.instance.render = (_, camera) =>
+        order.push(
+            scene.children.filter((mesh) => mesh.layers.test(camera.layers))
+                .length,
+        );
+    assert.equal(await again((lose) => setTimeout(lose(), 10)), 1);
+    // ...and gone and back between two looks at the shaders.
+    const { compile } = room.instance;
+    assert.equal(
+        await again((lose) => {
+            room.instance.compile = (...all) => {
+                room.instance.compile = compile;
+                compile(...all);
+                setTimeout(() => lose()(), 5);
+            };
+        }),
+        2,
+    );
 
     // A room that cannot be drawn says so instead of letting anyone in.
     Object.assign(room, { ready: false });

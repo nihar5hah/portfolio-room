@@ -92,6 +92,65 @@ test('every file the room loads exists, ships, and has a content hash', () => {
     assert.ok(!('room/messi-10.jpg' in table));
 });
 
+/** Width and height of a WebP or a JPEG. */
+function size(path) {
+    const file = fs.readFileSync(new URL(`static/${path}`, root));
+    if (file.toString('latin1', 0, 4) === 'RIFF') {
+        assert.equal(file.toString('latin1', 12, 16), 'VP8 ', path);
+        return [26, 28].map((at) => file.readUInt16LE(at) & 0x3fff);
+    }
+    let at = 2;
+    while (![0xc0, 0xc2].includes(file[at + 1]))
+        at += 2 + file.readUInt16BE(at + 2);
+    return [file.readUInt16BE(at + 7), file.readUInt16BE(at + 5)];
+}
+
+test('the low tier asks for 512 px copies of the big pictures, and only that tier', () => {
+    const table = versions();
+    const small = sources().filter((source) => source.small);
+    assert.equal(small.length, 9);
+    for (const { path } of small) {
+        const copy = path.replace('.webp', '-512.webp');
+        assert.ok(table[copy], `${copy} ships with a content hash`);
+        const [width, height] = size(path);
+        const [w, h] = size(copy);
+        assert.equal(Math.max(w, h), 512, copy);
+        assert.ok(Math.abs(w - (h * width) / height) <= 1, `${copy}: shape`);
+    }
+    // Every other picture asked for up front is that small already.
+    for (const { path, type, lazy, small } of sources())
+        if (type === 'texture' && !lazy && !small && !/light-|svg/.test(path))
+            assert.ok(Math.max(...size(path)) <= 512, path);
+
+    const { default: Resources } = load('src/Application/Utils/Resources.ts', {
+        'three/examples/jsm/loaders/GLTFLoader.js': {},
+        'three/examples/jsm/libs/meshopt_decoder.module.js': {},
+        '../Application': {},
+        '../UI/EventBus': {},
+        '../UI/blueprint': {},
+        './EventEmitter': { default: class {} },
+        './Dequantize': {},
+        './assetUrl': { default: (path) => path },
+    });
+    const asked = (tier) => {
+        const paths = [];
+        const resources = Object.create(Resources.prototype);
+        Object.assign(resources, {
+            application: { quality: { tier } },
+            sources: [
+                { type: 'texture', path: 'room/a.webp', small: true },
+                { type: 'texture', path: 'room/b.webp' },
+            ],
+            on() {},
+            loaders: { textureLoader: { load: (path) => paths.push(path) } },
+        });
+        resources.startLoading();
+        return paths;
+    };
+    assert.deepEqual(asked('low'), ['room/a-512.webp', 'room/b.webp']);
+    assert.deepEqual(asked('medium'), ['room/a.webp', 'room/b.webp']);
+});
+
 test('hashed requests are cached for a year; everything else revalidates', () => {
     const { headers } = JSON.parse(read('vercel.json'));
     const rule = headers.find((h) => h.source === '/(models|room)/(.*)');
@@ -116,9 +175,56 @@ test('hashed requests are cached for a year; everything else revalidates', () =>
         assert.deepEqual(caching(`/audio/${path}.mp3`), [
             'public, max-age=604800',
         ]);
+    for (const path of ['projects/a-960', 'room/albums/thumbs/a-96'])
+        assert.deepEqual(caching(`/${path}.webp`), ['public, max-age=604800']);
     assert.deepEqual(caching('/audio/playlist.json'), []);
     // The local server agrees (server/index.mjs).
     assert.match(read('server/index.mjs'), /searchParams\.has\('v'\)/);
+});
+
+test('the built page preloads the very drawing the loading screen will ask for', () => {
+    const links = [
+        ...read('dist/index.html').matchAll(/<link rel="?preload[^>]*>/g),
+    ].map(([tag]) => ({
+        href: tag.match(/href="([^"]+)"/)[1],
+        media: tag.match(/media="([^"]+)"/)[1],
+    }));
+    assert.equal(links.length, 2);
+    const assetUrl = load(
+        'src/Application/Utils/assetUrl.ts',
+        {},
+        { __ASSET_VERSIONS__: versions() },
+    );
+    for (const width of [390, 767, 768, 1440])
+        for (const pointer of ['coarse', 'fine', 'none'])
+            for (const hover of ['hover', 'none']) {
+                const matches = (query) =>
+                    query.split(', ').some((part) =>
+                        part.split(' and ').every((feature) => {
+                            const [name, value] = feature
+                                .slice(1, -1)
+                                .split(': ');
+                            if (name === 'min-width')
+                                return width >= parseFloat(value);
+                            if (name === 'max-width')
+                                return width <= parseFloat(value);
+                            return value === { pointer, hover }[name];
+                        }),
+                    );
+                const { blueprintUrl } = load(
+                    'src/Application/UI/blueprint.ts',
+                    { '../Utils/assetUrl': assetUrl },
+                    {
+                        window: { innerWidth: width },
+                        matchMedia: (query) => ({ matches: matches(query) }),
+                    },
+                );
+                assert.deepEqual(
+                    links.filter((l) => matches(l.media)).map((l) => l.href),
+                    [blueprintUrl()],
+                    `${width}px, pointer ${pointer}, hover ${hover}`,
+                );
+            }
 });
 
 test('the warm-up uploads real images, not placeholders still waiting for theirs', () => {

@@ -14,6 +14,8 @@ const picture = (
     const map = new THREE.CanvasTexture(canvas);
     map.encoding = THREE.sRGBEncoding;
     map.anisotropy = 4;
+    // Never painted again: phones may halve it (World.ts shrinkTextures).
+    map.userData.still = true;
     return map;
 };
 

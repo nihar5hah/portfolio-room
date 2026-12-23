@@ -5,6 +5,7 @@ import Camera from '../Camera/Camera';
 import EventEmitter from '../Utils/EventEmitter';
 import bus from '../UI/EventBus';
 import { LAPTOP_SCREEN } from './Computer';
+import { tooSmallForMac } from '../UI/blueprint';
 
 const SCREEN_SIZE = { w: LAPTOP_SCREEN.width, h: LAPTOP_SCREEN.height };
 /**
@@ -62,10 +63,7 @@ export default class MonitorScreen extends EventEmitter {
         // once the room is idle on devices with power to spare. Phones never
         // use it (they open /desktop/ full screen).
         const settings = this.application.quality.settings;
-        if (
-            settings.preloadDesktop &&
-            !matchMedia('(max-width: 700px)').matches
-        )
+        if (settings.preloadDesktop && !tooSmallForMac())
             bus.on('loadingScreenDone', () =>
                 setTimeout(() => {
                     const idle =

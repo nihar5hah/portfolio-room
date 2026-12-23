@@ -65,9 +65,10 @@ export default class Application {
         this.scene = new THREE.Scene();
         this.cssScene = new THREE.Scene();
         this.overlayScene = new THREE.Scene();
-        this.resources = new Resources(sources);
         this.camera = new Camera();
         this.renderer = new Renderer();
+        // After the renderer: without WebGL it throws, and nothing downloads.
+        this.resources = new Resources(sources);
         this.camera.createControls();
         this.world = new World();
 
@@ -102,6 +103,15 @@ export default class Application {
         this.time.on('tick', () => {
             this.update();
         });
+        for (const type of ['touchstart', 'touchend', 'touchcancel'] as const)
+            window.addEventListener(
+                type,
+                (event) =>
+                    (this.touched = event.touches.length
+                        ? Infinity
+                        : event.timeStamp),
+                { capture: true, passive: true },
+            );
         // The governor judges frame times once the room is on screen and
         // the first shaders and textures have settled.
         UIEventBus.on('loadingScreenDone', () =>
@@ -112,19 +122,60 @@ export default class Application {
     /** Feeding frame times to the quality governor (after the intro). */
     measuring = false;
 
+    /** When the last finger was lifted (page time, ms); Infinity: not yet. */
+    touched = -Infinity;
+    /** When the last frame was drawn (page time, ms). */
+    drawn = -Infinity;
+    /** Time (ms) in the refreshes skipped since then. */
+    skipped = 0;
+
+    /**
+     * Phones and tablets at 120 Hz draw every second refresh, so they stay
+     * cool. While a finger moves the room, and as it glides to a stop, they
+     * draw them all. Screens up to 90 Hz never skip.
+     */
+    skips() {
+        // The frame's own time: the clock's jitter would skip at 90 Hz.
+        const now = Number(document.timeline?.currentTime ?? performance.now());
+        const skip =
+            this.quality.device.touch &&
+            this.quality.tier !== 'high' &&
+            now - this.touched > 1000 &&
+            now - this.drawn < 10;
+        if (!skip) this.drawn = now;
+        return skip;
+    }
+
     resize() {
         this.camera.resize();
         this.renderer.resize();
+        // That cleared the canvas: don't skip the next refresh.
+        this.drawn = -Infinity;
     }
 
     update() {
+        if (this.skips()) {
+            this.skipped += this.time.delta;
+            return;
+        }
+        this.time.delta += this.skipped;
+        this.skipped = 0;
         if (this.stats) this.stats.begin();
         this.camera.update();
         this.world.update();
-        this.renderer.update();
-        // A covered room draws fewer frames, or none: nothing to judge by.
-        if (this.measuring && !document.hidden && !this.renderer.covered)
+        // Covered, behind the Mac's screen or without a GPU, the room draws
+        // fewer frames or none: nothing to judge by. Before drawing: a new
+        // resolution clears the canvas.
+        if (
+            this.measuring &&
+            !document.hidden &&
+            this.renderer.ready &&
+            !this.renderer.lost &&
+            !this.renderer.covered &&
+            !this.renderer.monitor
+        )
             this.quality.frame(this.time.delta);
+        this.renderer.update();
         if (this.stats) this.stats.end();
     }
 

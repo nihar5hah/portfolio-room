@@ -118,6 +118,48 @@ for one render.
 - See-through, two-sided materials on the MacBook were drawn twice, and their
   shaders looked up again each time, every frame. They are one-sided now.
 
+## Fifth pass: phones and browsers
+
+Measured locally against the live version (`c2a0334`), old and new in turns.
+Phone: a real iPhone 14 Pro (Safari 27), one run each; memory on a simulated
+iPhone 17 Pro. Computer: Chrome at 1920×1069 on the same
+M4, high tier, 21:00, CPU + GPU for one render, medians of four runs. First
+visits have no shaders cached.
+
+| | Before | After |
+| --- | --- | --- |
+| Phone, first visit: longest freeze | 4.3 s | 1.2 s |
+| Phone, first visit: room ready | 16.5 s | 14.0 s |
+| Phone, already warm: frames a second (mean of 30 s / 75 s) | 21 | 57 |
+| Phone, already warm: slowest frame | 179 ms | 43 ms |
+| Phone: tier, pixel ratio, antialiasing | low, 1×, none | medium, 1.5× (warm: about 1.15×), 4× |
+| Phone: memory (page + GPU) | 497 MB | 449 MB |
+| Computer, first visit: longest freeze | 1.0 s | 0.15 s |
+| Computer, first visit: room ready | 6.5 s | 5.2 s |
+| Frame: opening / TV wall / bed / desk / mirror | 6.7 / 4.6 / 4.8 / 4.9 / 4.3 ms | 6.3 / 4.1 / 4.5 / 4.7 / 4.0 ms |
+| Shader programs | 68 | 56 |
+| Lighthouse mobile score (five runs each, median) | 75 | 78 |
+| Largest paint / main thread blocked | 2.7 s / 0.81 s | 2.8 s / 0.67 s |
+
+- **iPhones were on the low tier**: Safari reports 4 cores whatever the phone.
+  Tiers now go by the GPU where the core count says nothing.
+- The room is built in steps that let the page breathe, and the GPU pipelines
+  a few at a time. One long freeze became many short ones.
+- **A phone slows down as it warms.** The iPhone held 60 fps at 2× for a few
+  seconds, then fell towards 30. So phones stay at 1.5×, and the mirror is
+  redrawn every other frame.
+- **Asking whether something hides a floating label** took 8 ms on the phone,
+  five times a second: one late frame in twelve. `Utils/Occlusion.ts` now
+  skips triangles by the boxful (same answers, a tenth of the work).
+- A simulator draws with the Mac's GPU: it shows neither of these. The
+  "first visit" trick above (a line added to every shader) must not time
+  frames on an iPhone when the line can `discard`: its GPU then draws what is
+  hidden, too.
+- Lamp highlights and relief are about 30% of a phone's drawing time. They
+  stay: without them the leather chair looks like cardboard, while 1.15×
+  instead of 1.5× is hard to see.
+- Not measured: Safari on a Mac, Firefox, Android.
+
 ## How it works
 
 ### Quality tiers and the governor (`src/Application/Utils/Quality.ts`)
@@ -125,28 +167,36 @@ for one render.
 `detectTier` picks a starting tier from what the device reports: WebGL 2,
 data saver, device memory, CPU cores, touch/screen size and the GPU name
 (SwiftShader, older Mali/Adreno/PowerVR and Intel HD are low; other phones
-and integrated GPUs medium; the rest high).
+and integrated GPUs medium; the rest high). Browsers hide things: Safari says
+4 cores on every iPhone and "Apple GPU" on every Mac (ASTC textures give Apple
+silicon away), and Firefox gives stand-in names ending in "or similar".
 
 | | high | medium | low |
 | --- | --- | --- | --- |
-| Antialiasing | yes | desktop only | no |
-| Pixel ratio (start / floor) | ≤1.75 (1.5 phones) / 0.85 | ≤1.35 (1.25 phones) / 0.75 | ≤1 / 0.6 |
+| Antialiasing (not on Retina laptops and monitors) | yes | yes | phones and tablets |
+| Pixel ratio (start / floor) | ≤1.75 (2 Retina) / 0.85 | ≤1.35 (1.5 Retina; phones and tablets 1.5) / 0.75 | ≤1 / 0.6 |
 | Shadow map | 2048, redrawn ≤30×/s while things move | 1024, ≤15×/s | 1024, drawn once; Begu gets a contact shadow |
 | Practical lights | all | fan, TV, floor and desk lamps | fan and floor lamp (the rest keep glowing; their light goes to the sky fill) |
 | Small shadow casters (< 5–8 cm) | yes | no | no |
 | Clearcoat/sheen materials | yes | yes | plain PBR |
-| Textures | full | full | ≤ 512 px, no anisotropy |
+| Relief in the traced light, lamp highlights | yes | yes | no |
+| Textures | full | full; phones ≤ 1024 px colour, ≤ 512 px relief | ≤ 512 px colour, ≤ 256 px relief, no anisotropy |
+| Mirror | 512×1024 | 512×1024; phones and tablets 256×512, every other frame | 256×512, every other frame |
 | Begu's fur (shells) | 18 | 9 | none |
 | Dust motes, fast rain beads | yes | yes | no |
 | Desktop in the Mac | preloaded when idle | preloaded on desktops | on demand |
 
-The governor watches the median frame time in 2-second windows once the
-intro has settled. Under ~50 fps it lowers the resolution in steps (bigger
-steps the further behind); at the floor it drops a tier. Above ~58 fps for
-three windows it raises the resolution again, never past the tier's
-start. Changes that recompile shaders (how many lights run, materials) are
-only made at start-up: a mid-visit recompile froze the room for 1.6 s on a
-fast Mac. Later drops trade resolution, shadow updates, casters and effects.
+The governor watches frame times in 2-second windows once the intro has
+settled, except while the room is covered or the visitor sits at the Mac.
+Averaging under ~50 fps it lowers the resolution in steps (bigger steps the
+further behind); at the floor it drops a tier. Above ~58 fps for three windows
+it raises the resolution again, up to the tier's highest. A step up that turns
+out too slow is taken back and not tried again for a minute, then two, then
+four, so it settles. A steady 30 to 50 fps that fewer pixels do not help is a
+cap (Low Power Mode, a 48 Hz screen), and keeps its resolution. Changes that
+recompile shaders (how many lights run, materials) are only made at start-up: a
+mid-visit recompile froze the room for 1.6 s on a fast Mac. Later drops trade
+resolution, shadow updates, casters and effects.
 
 `?quality=low|medium|high` forces a tier (the resolution still adapts).
 `document.documentElement.dataset.quality` shows the tier in use.
@@ -158,17 +208,19 @@ fast Mac. Later drops trade resolution, shadow updates, casters and effects.
   the ball; the curtains, the MacBook lid and the gold record on every tier).
 - Seated at the Mac, the room behind the screen is drawn at a quarter of
   the frame rate; the CSS3D screen is skipped while the lid is shut.
+- Phones and tablets at 120 Hz draw every second refresh, to stay cool, except
+  under a finger and for a second after (`Application.skips`).
 - There is no film grain any more: it was a second full-screen WebGL canvas
   redrawing noise every frame, then briefly a CSS noise layer, and is gone.
-- A lost WebGL context (memory pressure on phones) pauses drawing and
-  redraws the shadows when it is restored.
+- A lost WebGL context (memory pressure on phones) pauses drawing. When it is
+  restored the room stays dark until `warmUp()` has built it again.
 - `warmUp()` runs once the room is built, behind the loading screen. It asks
   the driver for every shader at once (`KHR_parallel_shader_compile`) and
-  uploads the textures a few milliseconds at a time while they build, then
-  draws the whole scene once with frustum culling off, which on Metal builds
-  the GPU pipelines that compiling alone does not. The drawing stops at 90%
-  until the GPU is through. Nothing compiles or uploads when the visitor looks
-  around.
+  uploads the textures a few milliseconds at a time while they build. Then it
+  draws everything once, a few shaders at a time, on the screen and in the
+  mirror: that builds the GPU pipelines, which compiling alone does not on
+  Metal. The loading drawing stops at 90% until the GPU is through. Nothing
+  compiles or uploads when the visitor looks around.
 - Retina laptops and monitors (2×, not phones) render at their own density
   without MSAA on the high and medium tiers: sharper and cheaper than a
   lower resolution with MSAA. Phones keep MSAA, which their tiled GPUs
@@ -197,6 +249,9 @@ never merged.
   expands quantized attributes to floats on load (raycasts, bounds and
   Begu's floor plan read them). Props whose geometry is reused without its
   node keep float positions.
+- The low tier downloads 512 px copies of the big pictures (`small` in
+  `sources.ts`). Run `sh scripts/small-textures.sh` after changing one.
+- A dropped request is made once more before the room gives up.
 - The unused `environment.glb` and its bake are no longer loaded.
 - Album art: only what is on screen (the room's sleeves, the record on the
   turntable) is fetched, decoded off the main thread; other covers load
@@ -211,7 +266,8 @@ never merged.
 - Caching: models and room textures are requested as `path?v=<hash>`
   (`Utils/assetUrl.ts`; the hashes are computed by the build in
   `bundler/webpack.common.js`). `vercel.json` caches those URLs for a year
-  (`immutable`); a changed file gets a new hash. Unversioned requests keep
+  (`immutable`); a changed file gets a new hash. Project pictures and album
+  thumbnails are kept for a week; other unversioned requests keep
   revalidating.
 - Album covers, record labels and the Messi shirt ship as WebP (45%
   smaller); their JPEG originals stay in `static/` as sources for the
@@ -247,6 +303,8 @@ never merged.
   without MSAA), the governor, forced tiers and static batching.
 - `tests/asset-caching.test.mjs`: content-hashed URLs, every loaded file
   exists and is hashed, the year-long cache rule, the warm-up's textures.
+- `tests/texture-memory.test.mjs`: smaller pictures on phones only, and
+  Chrome's decoded bitmaps let go after their upload.
 - `tests/laptop.test.mjs`: the merged MacBook matches the original's shape
   closed and open, in a fraction of the draw calls.
 - `tests/media-serving.test.mjs`: compressed serving.

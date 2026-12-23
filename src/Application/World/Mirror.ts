@@ -2,9 +2,11 @@ import * as THREE from 'three';
 
 /**
  * A real mirror: the room drawn again from behind the glass. With traced
- * light the room is cheap enough to draw twice: only while the glass is in
- * view, only the part of the room it shows, at the size it is on screen, and
- * every other frame when nobody moves.
+ * light the room is cheap enough to draw twice: before the room itself
+ * (Renderer.ts), only while the glass is in view, only the part of the room
+ * it shows, at the size it is on screen, and every other frame when nobody
+ * moves. Phones do that even as they move: it keeps them cool, and the
+ * picture of 16 ms ago is a few pixels off.
  *
  * After three.js's Reflector, but stored as the screen shows it: a linear
  * target would make three.js compile every material a second time.
@@ -15,21 +17,33 @@ export default class Mirror {
     private eye = new THREE.PerspectiveCamera();
     private matrix = new THREE.Matrix4();
     private frame = 0;
+    /** Part of the glass was off the screen in the last picture. */
+    private cut = false;
 
     constructor(
-        glass: THREE.Mesh,
-        renderer: THREE.WebGLRenderer,
-        width: number,
-        height: number,
+        private glass: THREE.Mesh,
+        private renderer: THREE.WebGLRenderer,
+        /** Phones, and what starts on the low tier: fewer pixels and frames. */
+        private small: boolean,
+        smooth: boolean,
     ) {
-        // Smoothed as the canvas is: a mirror full of stair-steps gives
-        // itself away.
-        const target = new THREE.WebGLMultisampleRenderTarget(width, height, {
+        const [width, height] = small ? [256, 512] : [512, 1024];
+        const options = {
             generateMipmaps: false,
             stencilBuffer: true, // Begu's shadow keeps off his paws
-        });
-        target.samples = 4;
-        this.target = target;
+        };
+        // Smoothed as the canvas is: a mirror full of stair-steps gives
+        // itself away, and the GPU can use the same pipelines for both.
+        this.target = smooth
+            ? Object.assign(
+                  new THREE.WebGLMultisampleRenderTarget(
+                      width,
+                      height,
+                      options,
+                  ),
+                  { samples: 4 },
+              )
+            : new THREE.WebGLRenderTarget(width, height, options);
         this.target.texture.encoding = renderer.outputEncoding;
         (this.target as { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
         this.material = new THREE.ShaderMaterial({
@@ -61,23 +75,25 @@ export default class Mirror {
                 }`,
         });
         glass.material = this.material;
-        glass.onBeforeRender = (_, scene, camera) =>
-            this.draw(glass, renderer, scene, camera);
     }
 
-    private draw(
-        glass: THREE.Mesh,
-        renderer: THREE.WebGLRenderer,
-        scene: THREE.Scene,
-        camera: THREE.Camera,
-    ) {
-        // Not in the mirror's own picture, nor a cube map's.
-        if (camera === this.eye || !(camera as THREE.PerspectiveCamera).fov)
+    /** What the glass shows this visitor; their camera's matrices are set. */
+    draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+        const { glass, renderer } = this;
+        const moved = this.moved(camera);
+        this.frustum.setFromProjectionMatrix(this.seen);
+        if (!this.frustum.intersectsObject(glass)) {
+            // Drawn at once when it comes back into view.
+            this.frame = 0;
             return;
+        }
         const from = new THREE.Vector3().setFromMatrixPosition(
             camera.matrixWorld,
         );
-        if (!this.moved(camera) && this.frame++ % 2) return;
+        // Glass that runs off the screen has no picture yet of what comes
+        // into view next.
+        const rest = !moved || (this.small && !this.cut);
+        if (this.frame++ % 2 && rest) return;
         const at = new THREE.Vector3().setFromMatrixPosition(glass.matrixWorld);
         const normal = new THREE.Vector3(0, 0, 1).transformDirection(
             glass.matrixWorld,
@@ -98,9 +114,7 @@ export default class Mirror {
             .reflect(normal);
         eye.lookAt(target);
         eye.updateMatrixWorld();
-        eye.projectionMatrix.copy(
-            (camera as THREE.PerspectiveCamera).projectionMatrix,
-        );
+        eye.projectionMatrix.copy(camera.projectionMatrix);
         // As many pixels as the glass covers on screen, up to all there are.
         const { width, height, viewport } = this.target;
         const share = this.crop(glass, eye);
@@ -137,13 +151,18 @@ export default class Mirror {
         p[6] = clip.y;
         p[10] = clip.z + 1;
         p[14] = clip.w;
+        this.picture(scene, eye);
+    }
+
+    /** The room into the mirror's picture, all but the glass itself. */
+    picture(scene: THREE.Scene, eye: THREE.Camera) {
+        const { glass, renderer } = this;
         const before = renderer.getRenderTarget();
         const { autoUpdate, needsUpdate } = renderer.shadowMap;
         renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
         glass.visible = false;
         try {
             renderer.setRenderTarget(this.target);
-            renderer.clear();
             renderer.render(scene, eye);
         } finally {
             renderer.setRenderTarget(before);
@@ -159,6 +178,7 @@ export default class Mirror {
      */
     private crop(glass: THREE.Mesh, eye: THREE.PerspectiveCamera) {
         const share = new THREE.Vector2(1, 1);
+        this.cut = true;
         const toScreen = eye.projectionMatrix
             .clone()
             .multiply(eye.matrixWorldInverse)
@@ -179,6 +199,7 @@ export default class Mirror {
             lo.min(spot);
             hi.max(spot);
         }
+        this.cut = Math.min(lo.x, lo.y) < -1 || Math.max(hi.x, hi.y) > 1;
         lo.clampScalar(-1, 1);
         hi.clampScalar(-1, 1);
         const w = hi.x - lo.x,
@@ -196,6 +217,7 @@ export default class Mirror {
         return share.set(w / 2, h / 2);
     }
 
+    private frustum = new THREE.Frustum();
     private seen = new THREE.Matrix4();
     private last = new THREE.Matrix4();
     /** Has the visitor's view changed since the last picture? */

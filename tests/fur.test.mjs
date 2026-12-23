@@ -90,7 +90,11 @@ test('each tier draws its number of shells, and changing tier never rebuilds the
         return cut.geometry.instanceCount;
     };
     assert.equal(drawn(1000), high);
-    assert.ok(drawn(5000) < high && drawn(60000) >= 6);
+    assert.ok(drawn(5000) < high);
+    assert.equal(drawn(60000), 6);
+    dog.groom('medium');
+    assert.equal(drawn(60000), 3, 'a phone draws half as many');
+    assert.equal(drawn(1000), medium);
 });
 
 test('the coat leaves his size, his clicks and his shadow alone', async () => {
@@ -280,6 +284,17 @@ test('only hair that shows keeps the shadows off his paws', async () => {
     });
     dog.groom('low');
     assert.equal(marks().body, true, 'without a coat, his skin does it');
+    // The floor is drawn at 0.5 (BakedLight.ts): what it hides of him must
+    // not be marked. His lit coat comes last.
+    for (const { name, renderOrder } of meshes(dog))
+        assert.ok(
+            name === 'Begu fur cut'
+                ? renderOrder < 0
+                : name === 'Begu fur shells'
+                  ? renderOrder === 1
+                  : renderOrder > 0.5 && renderOrder < 1,
+            name,
+        );
 });
 
 test('a mirror drawn halfway through the picture does not take his coat off', async () => {

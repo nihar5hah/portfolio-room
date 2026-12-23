@@ -97,12 +97,17 @@ export default class Environment {
     sleepTarget = 0;
     mirror: THREE.MeshBasicMaterial | undefined;
     mirrorGlass: THREE.Mesh | undefined;
+    reflector: Mirror | undefined;
     /** Walls and ceiling: lifted a little by daylight. */
     walls: THREE.MeshStandardMaterial | undefined;
     wallNight: THREE.Color | undefined;
     wallDay: THREE.Color | undefined;
     reflections = new WeakMap<THREE.Material, number>();
     reflectionLevel = -1;
+    /** The room's reflection is behind the light, until that settles. */
+    reflectionDue = false;
+    /** Something in `lighting` is still on its way. */
+    fading = false;
     lightingKey = '';
     flagLights: { light: THREE.Light; full: number }[] = [];
     flagLightScale = 1;
@@ -149,16 +154,6 @@ export default class Environment {
     skyWeather = { overcast: 0, rain: 0 };
     constructor() {
         const app = new Application();
-        const room = new RoomEnvironment();
-        const pmrem = new THREE.PMREMGenerator(app.renderer.instance);
-        app.scene.environment = pmrem.fromScene(room, 0.04).texture;
-        room.traverse((part) => {
-            if (part instanceof THREE.Mesh) {
-                part.geometry.dispose();
-                (part.material as THREE.Material).dispose();
-            }
-        });
-        pmrem.dispose();
         // The original baked room (environment.glb) is gone: every part of
         // it was hidden under the new desk, chair and floor, yet its 4096²
         // bake was still downloaded and decoded.
@@ -172,9 +167,8 @@ export default class Environment {
                 renderer,
                 app.resources.items.texture.lightRoom,
                 app.resources.items.texture.lightThings,
+                app.quality.tier === 'low',
             );
-        if (this.baked)
-            this.reflection = new RoomReflection(renderer!, this.baked);
         app.scene.add(this.buildRoom());
         // Hemisphere fill is free per-fragment; it replaces the room-wide
         // "Ceiling fill" point light that cost a full light loop everywhere.
@@ -812,7 +806,6 @@ export default class Environment {
         // glass reflects the generic studio, dimmed with the room.
         this.mirror = new THREE.MeshBasicMaterial({
             color: 0x9aa3ab,
-            envMap: app.scene?.environment ?? null,
             reflectivity: 1,
         });
         const glass = new THREE.Mesh(
@@ -941,8 +934,8 @@ export default class Environment {
         window.rotation.y = quarter;
         window.add(furniture.piece('Bangalore window', ''));
         const sky = document.createElement('canvas');
-        sky.width = 2048;
-        sky.height = 1024;
+        sky.width = 1024;
+        sky.height = 512;
         const skyContext = sky.getContext('2d')!;
         const skyMap = new THREE.CanvasTexture(sky);
         this.paintSky = (state: SkyState) => {
@@ -1415,19 +1408,6 @@ export default class Environment {
         // --- Graduation, on the floor by the window ------------------------
         const rugMap = app.resources.items.texture.graduationRug;
         rugMap.anisotropy = 8;
-        // Fine, irregular pile catches the light without altering the printed album artwork.
-        const fibers = new Uint8Array(512 * 512 * 4);
-        for (let i = 0; i < 512 * 512; i++) {
-            let grain = Math.imul(i + 1, 1597334677);
-            grain = Math.imul(grain ^ (grain >>> 16), 2246822507);
-            const height = 110 + (grain >>> 25);
-            fibers.set([height, height, height, 255], i * 4);
-        }
-        const pile = new THREE.DataTexture(fibers, 512, 512, THREE.RGBAFormat);
-        pile.magFilter = THREE.LinearFilter;
-        pile.minFilter = THREE.LinearMipmapLinearFilter;
-        pile.generateMipmaps = true;
-        pile.needsUpdate = true;
         // Nihar's real rug is a thin printed pile mat: the whole poster, a dark
         // bound edge and softened corners, no fringe. Square corners on a flat
         // plane over a cream box read as paper lying on the floor.
@@ -1809,6 +1789,8 @@ export default class Environment {
         const rain = weather.level.rain;
         layers.streaks.opacity = rain * (0.5 + 0.3 * weather.flash);
         layers.beads.opacity = Math.min(1, rain * 1.3);
+        // Two sheets the size of the window, mixed in pixel by pixel.
+        layers.streaks.visible = layers.beads.visible = rain > 0;
         if (rain <= 0 || document.hidden) return;
         const map = layers.streaks.map!;
         if (!still) {
@@ -1910,8 +1892,17 @@ export default class Environment {
                       : 0.4;
         this.ambientDetail = settings.ambientDetail;
         const renderer = new Application().renderer?.instance;
-        if (initial && this.baked && this.mirrorGlass && renderer)
-            new Mirror(this.mirrorGlass, renderer, 512, 1024);
+        if (initial && this.baked && this.mirrorGlass && renderer) {
+            const small =
+                settings.tier === 'low' ||
+                new Application().quality.device.touch;
+            this.reflector = new Mirror(
+                this.mirrorGlass,
+                renderer,
+                small,
+                settings.antialias || !small,
+            );
+        }
         const size = settings.shadowMapSize;
         if (this.key) {
             if (initial) this.key.castShadow = size > 0;
@@ -1924,6 +1915,35 @@ export default class Environment {
         }
         this.lightingKey = '';
     }
+    /** What shiny things reflect without traced light: a photo studio. */
+    studio() {
+        const app = new Application();
+        const room = new RoomEnvironment();
+        const pmrem = new THREE.PMREMGenerator(app.renderer.instance);
+        const { texture } = pmrem.fromScene(room, 0.04);
+        app.scene.environment = texture;
+        if (this.mirror) this.mirror.envMap = texture;
+        room.traverse((part) => {
+            if (part instanceof THREE.Mesh) {
+                part.geometry.dispose();
+                (part.material as THREE.Material).dispose();
+            }
+        });
+        pmrem.dispose();
+    }
+
+    /**
+     * Ask for the shaders behind the light maps and the reflection, so that
+     * they too are built side by side (Renderer.ts `buildPrograms`).
+     */
+    prepare() {
+        const renderer = new Application().renderer.instance;
+        this.baked?.compile(renderer, () => {
+            this.reflection ??= new RoomReflection(renderer, this.baked!);
+            this.reflection.compile();
+        });
+    }
+
     fillBoost = 0;
     ambientDetail = true;
 
@@ -1980,8 +2000,11 @@ export default class Environment {
         const dt = Math.min(app.time?.delta ?? 16, 100) / 1000;
         const ease = (from: number, to: number, rate: number) => {
             const next = from + (to - from) * Math.min(1, dt * rate);
-            return Math.abs(to - next) < 0.001 ? to : next;
+            if (Math.abs(to - next) < 0.001) return to;
+            this.fading = true;
+            return next;
         };
+        this.fading = false;
         // Good Night fades over about a second and a half.
         this.sleep = ease(this.sleep ?? 0, this.sleepTarget ?? 0, 2.6);
         this.flagLightScale = ease(
@@ -2031,8 +2054,10 @@ export default class Environment {
             deskLamp: { level: dark * awake },
             bedside: { level: dark * awake },
         };
-        const key = `${cloud.toFixed(3)}|${flash.toFixed(3)}|${this.sleep.toFixed(3)}|${this.flagLightScale.toFixed(3)}|${switches.floorLamp.level.toFixed(3)}|${switches.deskLamp.level.toFixed(3)}|${switches.bedside.level.toFixed(3)}`;
+        const key = `${cloud.toFixed(2)}|${flash.toFixed(3)}|${this.sleep.toFixed(3)}|${this.flagLightScale.toFixed(3)}|${switches.floorLamp.level.toFixed(3)}|${switches.deskLamp.level.toFixed(3)}|${switches.bedside.level.toFixed(3)}`;
         if (key === this.lightingKey || !this.practicals) return;
+        // A first look, a new sky, a lost context: all of it, at once.
+        const afresh = !this.lightingKey;
         this.lightingKey = key;
         const level: Record<Practical, number> = {
             floorLamp: switches.floorLamp.level,
@@ -2109,15 +2134,11 @@ export default class Environment {
             this.key.intensity = (0.42 + 1.35 * day) * (1 - 0.7 * asleep);
             this.key.color.copy(mixColor('#8fb0ff', '#fff3e0', day));
         }
-        this.lightRoom(level, {
-            day,
-            golden,
-            moonlight,
-            westSun,
-            flash,
-            through,
-            dark,
-        });
+        this.lightRoom(
+            level,
+            { day, golden, moonlight, westSun, flash, through, dark },
+            afresh,
+        );
         const renderer = app.renderer as
             | {
                   roomExposure: number;
@@ -2178,6 +2199,7 @@ export default class Environment {
             through: number;
             dark: number;
         },
+        afresh: boolean,
     ) {
         const baked = this.baked;
         if (!baked) return;
@@ -2220,14 +2242,24 @@ export default class Environment {
         // Bulbs glint by themselves (BakedLight.ts); what else is bright?
         const shine = this.reflection;
         const warm = new THREE.Color('#ffd3a0').convertSRGBToLinear();
-        shine.set('window', sky, pane);
-        shine.set('tv', new THREE.Color('#5f7fa8'), 1.2 * level.tv);
-        shine.set('neon', new THREE.Color('#ffc062'), 5 * level.neon);
-        shine.set('hall', warm, 6 * level.strip);
-        shine.set('floorLamp', warm, 14 * level.floorLamp);
-        shine.set('cove', warm, 9 * level.strip);
+        const changed = [
+            shine.set('window', sky, pane),
+            shine.set('tv', new THREE.Color('#5f7fa8'), 1.2 * level.tv),
+            shine.set('neon', new THREE.Color('#ffc062'), 5 * level.neon),
+            shine.set('hall', warm, 6 * level.strip),
+            shine.set('floorLamp', warm, 14 * level.floorLamp),
+            shine.set('cove', warm, 9 * level.strip),
+        ].includes(true);
+        // The other lamps only light its walls: redrawing it on every step
+        // of their fades shows nothing, so `update` does it at the end.
+        this.reflectionDue = true;
+        if (afresh || changed) this.reflect();
+    }
+
+    private reflect() {
+        this.reflectionDue = false;
         const { scene } = new Application();
-        if (scene) scene.environment = shine.render();
+        if (scene) scene.environment = this.reflection!.render();
     }
 
     update() {
@@ -2235,7 +2267,9 @@ export default class Environment {
         if (this.dust) {
             const app = new Application();
             this.dust.visible =
-                !app.reducedMotion.matches && this.ambientDetail !== false;
+                !app.reducedMotion.matches &&
+                this.ambientDetail !== false &&
+                (this.switches?.floorLamp.level ?? 1) > 0;
             if (this.dust.visible && !document.hidden) {
                 this.dustTime =
                     (this.dustTime || 0) + Math.min(app.time.delta, 50) / 1000;
@@ -2280,6 +2314,7 @@ export default class Environment {
         }
         this.rain();
         this.lighting();
+        if (this.reflectionDue && !this.fading) this.reflect();
         const now = this.now();
         if (this.clock) this.clock.set(bangaloreHour(now));
         if (this.dust)

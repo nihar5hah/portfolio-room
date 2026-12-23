@@ -33,21 +33,16 @@ export function dequantize(object: THREE.Object3D) {
                       : array instanceof Int16Array
                         ? 32767
                         : 65535;
-            const signed =
-                array instanceof Int8Array || array instanceof Int16Array;
             const size = attribute.itemSize;
             const out = new Float32Array(attribute.count * size);
-            const read = [
-                attribute.getX,
-                attribute.getY,
-                attribute.getZ,
-                attribute.getW,
-            ];
-            for (let i = 0; i < attribute.count; i++)
-                for (let c = 0; c < size; c++) {
-                    const v = read[c].call(attribute, i) / max;
-                    out[i * size + c] = signed ? Math.max(v, -1) : v;
-                }
+            // Straight from the array: a getter per number took twice as long.
+            const { data, offset } =
+                attribute as THREE.InterleavedBufferAttribute;
+            const stride = data ? data.stride : size;
+            let at = data ? offset : 0;
+            for (let i = 0, k = 0; i < attribute.count; i++, at += stride)
+                for (let c = 0; c < size; c++)
+                    out[k++] = Math.max(array[at + c] / max, -1);
             geometry.setAttribute(name, new THREE.BufferAttribute(out, size));
             changed = true;
         }

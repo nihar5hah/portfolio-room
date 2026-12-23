@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import { createRequire } from 'node:module';
 import * as THREE from 'three';
+import * as gltf from 'three/examples/jsm/loaders/GLTFLoader.js';
 const require = createRequire(import.meta.url);
 
 function load(path, dependencies) {
@@ -22,7 +24,8 @@ function load(path, dependencies) {
     return exports.default;
 }
 
-test('optional artwork failures finish loading; required models keep the room unavailable', () => {
+test('optional artwork failures finish loading; required models keep the room unavailable', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const events = [];
     const Resources = load('../src/Application/Utils/Resources.ts', {
         three: THREE,
@@ -46,11 +49,14 @@ test('optional artwork failures finish loading; required models keep the room un
         toLoad: 1,
         loading: { trigger() {} },
         trigger: (name) => events.push(name),
+        on() {},
         loaders: {
             textureLoader: { load: (_path, _ok, _progress, fail) => fail() },
         },
     });
     resources.startLoading();
+    assert.equal(resources.loaded, 0, 'asked for once more first');
+    t.mock.timers.tick(1000);
     assert.equal(
         resources.loaded,
         1,
@@ -63,6 +69,8 @@ test('optional artwork failures finish loading; required models keep the room un
     ];
     resources.loaders.gltfLoader = resources.loaders.textureLoader;
     resources.startLoading();
+    assert.ok(!resources.failed, 'not on the first one');
+    t.mock.timers.tick(1000);
     assert.equal(
         resources.failed,
         true,
@@ -70,6 +78,96 @@ test('optional artwork failures finish loading; required models keep the room un
     );
     assert.equal(resources.loaded, 1);
     assert.equal(events.at(-1), 'resourceError');
+});
+
+test('one dropped request is made again; an error of our own is not', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const Resources = load('../src/Application/Utils/Resources.ts', {
+        three: THREE,
+        './assetUrl': { default: (path) => path },
+    });
+    const run = (load) => {
+        const seen = { asked: 0, loaded: 0, failed: 0 };
+        const resources = Object.create(Resources.prototype);
+        Object.assign(resources, {
+            sources: [{ name: 'rug', type: 'texture', path: 'rug.webp' }],
+            on() {},
+            sourceLoaded: () => seen.loaded++,
+            sourceFailed: () => seen.failed++,
+            loaders: {
+                textureLoader: {
+                    load: (_path, done, _progress, fail) =>
+                        load(++seen.asked, done, fail),
+                },
+            },
+        });
+        resources.startLoading();
+        t.mock.timers.tick(10_000);
+        return seen;
+    };
+    assert.deepEqual(
+        run((asked, done, fail) => (asked === 1 ? fail() : done({}))),
+        { asked: 2, loaded: 1, failed: 0 },
+    );
+    assert.deepEqual(
+        run((_asked, done, fail) => {
+            done({});
+            fail();
+        }),
+        { asked: 1, loaded: 1, failed: 1 },
+    );
+});
+
+test('a model cut off half way is asked for again, then given up', async (t) => {
+    const asked = { '/once.glb': 0, '/always.glb': 0 };
+    const model = JSON.stringify({
+        asset: { version: '2.0' },
+        scenes: [{ nodes: [] }],
+        scene: 0,
+    });
+    const server = http.createServer(({ url }, response) => {
+        response.writeHead(200, { 'Content-Length': model.length });
+        if (++asked[url] === 2 && url === '/once.glb') response.end(model);
+        else
+            response.write(model.slice(0, 10), () =>
+                setTimeout(() => response.destroy(), 50),
+            );
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    const Resources = load('../src/Application/Utils/Resources.ts', {
+        three: THREE,
+        'three/examples/jsm/loaders/GLTFLoader.js': gltf,
+        './Dequantize': { dequantize() {} },
+        './assetUrl': {
+            default: (path) =>
+                `http://127.0.0.1:${server.address().port}/${path}`,
+        },
+    });
+    const outcome = await new Promise((resolve) => {
+        const seen = [];
+        const settle =
+            (what) =>
+            ({ name }) => {
+                seen.push(`${name} ${what}`);
+                if (seen.length === 2) resolve(seen.sort());
+            };
+        const resources = Object.create(Resources.prototype);
+        resources.setLoaders();
+        Object.assign(resources, {
+            sources: ['once', 'always'].map((name) => ({
+                name,
+                type: 'gltfModel',
+                path: `${name}.glb`,
+            })),
+            on() {},
+            sourceLoaded: settle('loaded'),
+            sourceFailed: settle('failed'),
+        });
+        resources.startLoading();
+    });
+    assert.deepEqual(outcome, ['always failed', 'once loaded']);
+    assert.deepEqual(asked, { '/once.glb': 2, '/always.glb': 2 });
 });
 
 test('album art never blocks entry, loads only when wanted, and fills the same texture', async () => {
@@ -158,7 +256,6 @@ test('every transition out of monitor restores room state, and mobile entries op
     const elements = { style: {} };
     globalThis.document = { getElementById: () => elements };
     let narrow = false;
-    globalThis.window = { matchMedia: () => ({ matches: narrow }) };
     globalThis.location = { assign: (url) => events.push(url) };
     const Camera = load('../src/Application/Camera/Camera.ts', {
         three: THREE,
@@ -167,6 +264,7 @@ test('every transition out of monitor restores room state, and mobile entries op
         '../UI/EventBus': {
             default: { dispatch: (name) => events.push(name) },
         },
+        '../UI/blueprint': { tooSmallForMac: () => narrow },
     });
     const camera = Object.create(Camera.prototype);
     const listeners = {};
@@ -216,6 +314,9 @@ function blueprintFirst() {
         'three/examples/jsm/loaders/GLTFLoader.js': {
             GLTFLoader: class {
                 setMeshoptDecoder() {
+                    return this;
+                }
+                register() {
                     return this;
                 }
             },

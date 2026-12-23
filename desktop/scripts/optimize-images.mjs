@@ -1,9 +1,9 @@
 // Regenerates the desktop's derived images from their full-size masters:
 //   desktop/src/assets/wallpaper-{960,1920,2560}.webp  from wallpaper.jpg
-//   desktop/src/assets/wallpaper-960.jpg               (for older phone browsers)
 //   desktop/src/assets/icons/mac-*.webp (128px)        from mac-*.png (256px)
 //   static/room/albums/thumbs/<slug>-{96,264}.webp     from static/room/albums/<slug>.jpg
-// Run after adding an album or changing a master:
+//   static/projects/<name>-960.webp                    from static/projects/<name>.webp
+// Run after adding an album or a project picture, or changing a master:
 //   node desktop/scripts/optimize-images.mjs
 // sharp is not a project dependency; point SHARP at any install of it, e.g.
 //   SHARP=/tmp/gt/node_modules/sharp node desktop/scripts/optimize-images.mjs
@@ -27,13 +27,6 @@ for (const width of [960, 1920, 2560])
         at(`desktop/src/assets/wallpaper-${width}.webp`),
         sharp(wallpaper).resize(width).webp({ quality: 78, effort: 6 }),
     ]);
-// Phones whose browsers can't choose by type in image-set() still get a small file.
-jobs.push([
-    at('desktop/src/assets/wallpaper-960.jpg'),
-    sharp(wallpaper)
-        .resize(960)
-        .jpeg({ quality: 78, mozjpeg: true, progressive: true }),
-]);
 const icons = at('desktop/src/assets/icons');
 for (const file of fs.readdirSync(icons).filter((f) => /^mac-.*\.png$/.test(f)))
     jobs.push([
@@ -56,6 +49,17 @@ for (const file of fs.readdirSync(albums).filter((f) => f.endsWith('.jpg')))
                 .resize(size, size, { fit: 'cover' })
                 .webp({ quality: 80, effort: 6 }),
         ]);
+// The project cards' copies; the project's own page shows the original.
+const projects = at('static/projects');
+for (const file of fs
+    .readdirSync(projects)
+    .filter((f) => f.endsWith('.webp') && !f.endsWith('-960.webp')))
+    jobs.push([
+        path.join(projects, file.replace(/\.webp$/, '-960.webp')),
+        sharp(path.join(projects, file))
+            .resize(960)
+            .webp({ quality: 80, effort: 6 }),
+    ]);
 
 for (const [out, image] of jobs) {
     await image.toFile(out);

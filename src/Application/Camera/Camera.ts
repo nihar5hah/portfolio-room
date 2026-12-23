@@ -5,7 +5,6 @@ import EventEmitter from '../Utils/EventEmitter';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
 import TWEEN from '@tweenjs/tween.js';
 import Renderer from '../Renderer';
-import Resources from '../Utils/Resources';
 import UIEventBus from '../UI/EventBus';
 import Time from '../Utils/Time';
 import BezierEasing from 'bezier-easing';
@@ -17,6 +16,7 @@ import {
     DeskKeyframe,
     OrbitControlsStart,
 } from './CameraKeyframes';
+import { tooSmallForMac } from '../UI/blueprint';
 
 export enum CameraKey {
     IDLE = 'idle',
@@ -62,7 +62,6 @@ export default class Camera extends EventEmitter {
     scene: THREE.Scene;
     instance: THREE.PerspectiveCamera;
     renderer: Renderer;
-    resources: Resources;
     time: Time;
 
     position: THREE.Vector3;
@@ -81,7 +80,6 @@ export default class Camera extends EventEmitter {
         this.sizes = this.application.sizes;
         this.scene = this.application.scene;
         this.renderer = this.application.renderer;
-        this.resources = this.application.resources;
         this.time = this.application.time;
 
         this.position = new THREE.Vector3(0, 0, 0);
@@ -172,7 +170,7 @@ export default class Camera extends EventEmitter {
 
     setMonitorListeners() {
         this.on('enterMonitor', (app?: string, route?: string) => {
-            if (window.matchMedia('(max-width: 700px)').matches) {
+            if (tooSmallForMac()) {
                 location.assign(
                     `/desktop/${app ? `?app=${app}` : ''}${route ? `#${route}` : ''}`,
                 );

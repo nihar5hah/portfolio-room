@@ -4,8 +4,10 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
 
-function load() {
+function load(Application = {}) {
     const exports = {};
     const source = fs.readFileSync(
         new URL(
@@ -25,7 +27,12 @@ function load() {
             },
         }).outputText,
     )(
-        (name) => (name === 'react' ? require('react') : { default: {} }),
+        (name) =>
+            name === 'react'
+                ? React
+                : name === '../blueprint'
+                  ? { handheld: () => false, blueprintUrl: () => '/b.webp' }
+                  : { __esModule: true, default: Application },
         exports,
     );
     return exports;
@@ -76,4 +83,63 @@ test('the blueprint the screen draws is shipped and small', () => {
     const file = new URL('../static/room/blueprint.webp', import.meta.url);
     assert.ok(fs.existsSync(file), 'scripts/render-blueprint.js makes it');
     assert.ok(fs.statSync(file).size < 250_000);
+});
+
+test('the page itself holds the first frame, so it is not blank until the scripts run', () => {
+    const { default: LoadingScreen } = load(
+        class {
+            resources = { loaded: 0, toLoad: 1, failed: false };
+            reducedMotion = { matches: true };
+        },
+    );
+    Object.assign(globalThis, { innerWidth: 1280, innerHeight: 800 });
+    let drawn;
+    try {
+        drawn = renderToStaticMarkup(React.createElement(LoadingScreen));
+    } finally {
+        delete globalThis.innerWidth;
+        delete globalThis.innerHeight;
+    }
+    const page = fs.readFileSync(
+        new URL('../src/index.html', import.meta.url),
+        'utf8',
+    );
+    const plain = (html) =>
+        html
+            .replaceAll('&#x27;', "'")
+            .replaceAll('=""', '')
+            .replace(/\s+/g, ' ')
+            .replace(/ ?([<>]) ?/g, '$1');
+    assert.equal(
+        plain(page.match(/<div id="ui">([\s\S]*?<\/main>)/)[1]),
+        plain(
+            drawn
+                // The drawing arrives with the scripts, still undrawn.
+                .replace(/<div class="bp-plate"[\s\S]*?<\/div>/, '')
+                .replace(/ data-\w+="\w+"/g, ''),
+        ),
+    );
+});
+
+test('a phone opens the desktop full screen, upright or on its side; tablets and small windows use the Mac', () => {
+    const source = fs.readFileSync(
+        new URL('../src/Application/UI/blueprint.ts', import.meta.url),
+        'utf8',
+    );
+    const [, query] = source.match(
+        /tooSmallForMac[\s\S]*?matchMedia\('([^']+)'\)/,
+    );
+    const matches = (width, height, touch) =>
+        query.split(',').some((part) =>
+            part.split(' and ').every((rule) => {
+                const [, what, value] = rule.match(/\(([\w-]+): (\w+)\)/);
+                if (what === 'pointer') return touch;
+                const size = what === 'max-width' ? width : height;
+                return size <= parseInt(value);
+            }),
+        );
+    assert.ok(matches(393, 852, true), 'upright');
+    assert.ok(matches(852, 393, true), 'on its side');
+    assert.ok(!matches(744, 1133, true), 'iPad mini');
+    assert.ok(!matches(1280, 480, false), 'a flat window with a mouse');
 });
