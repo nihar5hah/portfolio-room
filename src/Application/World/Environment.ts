@@ -23,6 +23,7 @@ import { bangaloreHour, skyState, SkyState } from './DayNight';
 import Weather from './Weather';
 import WindowView from './WindowView';
 import BakedLight, { type BakedTile } from './BakedLight';
+import DeskMonitor from './DeskMonitor';
 import Furniture, { type Surface } from './Furniture';
 import RoomReflection from './RoomReflection';
 import Mirror from './Mirror';
@@ -31,7 +32,6 @@ import type { QualitySettings } from '../Utils/Quality';
 import { confidoNeon, wallClock } from './Fixtures';
 import {
     albumPoster,
-    codeScreen,
     contours,
     engraved,
     floorPlanPrint,
@@ -113,6 +113,7 @@ export default class Environment {
     blindCloth: THREE.MeshStandardMaterial | undefined;
     /** Each paints its poster once the cover is here, and says so. */
     posters: (() => boolean)[] = [];
+    deskMonitor: DeskMonitor;
     fanBlades: THREE.Object3D | undefined;
     /** Good Night: 0 awake, 1 asleep, eased in `update`. */
     sleep = 0;
@@ -175,7 +176,7 @@ export default class Environment {
                 renderer,
                 app.resources.items.texture.lightRoom,
                 app.resources.items.texture.lightThings,
-                app.quality.tier === 'low',
+                app.quality.tier === 'low' || app.quality.device.touch,
             );
         const clouds = app.resources.items.texture.limewash;
         if (
@@ -571,21 +572,23 @@ export default class Environment {
         place('Headphones', -2650, DESK, -3640, 0.5);
         place('Steel bottle', -1980, DESK, -5340, 0.4);
         place('Desk mug', 2330, DESK, -4640, -0.5);
-        // A tall screen for the code, beside the Mac, and what it is typed on.
-        const monitor = place('Code monitor', 1790, DESK, -5350, -0.28);
-        const code = new THREE.Mesh(
-            new THREE.PlaneGeometry(0.408 * M, 0.7 * M),
-            glowing(
-                new THREE.MeshBasicMaterial({
-                    map: codeScreen(),
-                    toneMapped: false,
-                }),
-                'screen',
-            ),
+        // The other screen, beside the Mac: a Kreo Obsidian 27, as much
+        // larger than life as fits, clear of the Mac's lid. And what the code is typed on.
+        const monitor = place('Kreo monitor', 2040, DESK, -5430, -0.38);
+        // Hung on an arm, clamped to the desk's back edge.
+        place('Monitor arm', 1400, DESK, -5760);
+        const lcd = glowing(
+            new THREE.MeshBasicMaterial({ toneMapped: false }),
+            'screen',
         );
-        code.name = 'Code on the monitor';
-        code.position.set(0, 0.482 * M, 0.0108 * M);
-        monitor.add(code);
+        this.deskMonitor = new DeskMonitor(lcd);
+        const picture = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.776 * M, 0.4368 * M),
+            lcd,
+        );
+        picture.name = 'Picture on the Kreo monitor';
+        picture.position.set(0, 0.3718 * M, 0.041 * M);
+        monitor.add(picture);
         lit(place('Keyboard', 1500, DESK + 0.0024, -3640, -0.05), 'strip', 1.1);
         place('Mouse', 2210, DESK + 0.0024, -3560, 0.12);
         // Herman Miller's Embody Chair with Arms (their published 3D model),
@@ -597,17 +600,16 @@ export default class Environment {
         flagCanvas.width = 1024;
         flagCanvas.height = 640;
         const ctx = flagCanvas.getContext('2d')!;
-        // One half garnet, one half navy, the crest across both.
-        ctx.fillStyle = '#3f0b17';
-        ctx.fillRect(0, 0, 512, 640);
-        ctx.fillStyle = '#0a1226';
-        ctx.fillRect(512, 0, 512, 640);
+        for (let i = 0; i < 5; i++) {
+            ctx.fillStyle = i % 2 ? '#8d1235' : '#12346c';
+            ctx.fillRect(i * 205, 0, 205, 640);
+        }
         ctx.drawImage(
             app.resources.items.texture.barcaCrest.image,
-            281,
-            84,
-            462,
-            472,
+            326,
+            112,
+            372,
+            380,
         );
         const flagMap = new THREE.CanvasTexture(flagCanvas);
         flagMap.encoding = THREE.sRGBEncoding;
@@ -618,6 +620,8 @@ export default class Environment {
         const flag = place('FC Barcelona flag', -550, FLAG.up, FLAG.z);
         const twill = furniture.own(flag, 'flag');
         twill.map = flagMap;
+        // Its lamp is bright and the room is dark: it glows, no more.
+        twill.color.setScalar(0.55);
         place('Flag pole', -550, FLAG.up, FLAG.z);
         place('Picture light', -550, 2.42, BACK + 100);
         lit(
@@ -1167,19 +1171,16 @@ export default class Environment {
         // The records he plays most, on the walls.
         this.posters = (
             [
-                ['Poster: astroworld', 'Poster large', 'astroworld'],
-                ['Poster: blonde', 'Poster medium', 'blonde'],
-                ['Poster: currents', 'Poster medium', 'currents'],
-                ['Poster: graduation', 'Poster small', 'graduation'],
-                ['Poster: yeezus', 'Poster small', 'yeezus'],
+                ['Poster: graduation', 'graduation'],
+                ['Poster: yeezus', 'yeezus'],
             ] as const
-        ).map(([name, model, album]) => {
+        ).map(([name, album]) => {
             app.resources.want?.(`poster_${album}`);
             const { map, paint } = albumPoster(
                 album,
                 textures[`poster_${album}`],
             );
-            furniture.own(stand(name, model), 'art').map = map;
+            furniture.own(stand(name, 'Poster'), 'art').map = map;
             return paint;
         });
         // Where the cables go: a plate for the door's switch, and one behind
@@ -1460,6 +1461,7 @@ export default class Environment {
         ] as const) {
             const sleeve = box(SLEEVE, SLEEVE, 14, black, x, y, z, 3);
             sleeve.name = `Album sleeve: ${texture}`;
+            sleeve.userData.still = true;
             app.resources.want?.(texture);
             sleeve.rotation.order = 'YXZ';
             sleeve.rotation.set(lean, turn, 0);
@@ -2226,6 +2228,7 @@ export default class Environment {
 
     update() {
         this.matchBoard?.update();
+        this.deskMonitor?.update(new Application().time.delta);
         this.posters = this.posters.filter((paint) => !paint());
         if (this.dust) {
             const app = new Application();

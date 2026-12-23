@@ -521,20 +521,24 @@ test('phones at 120 Hz draw 60 frames a second, and all of them under a finger',
     assert.ok(calls.some(([what]) => what === 'draw'));
 });
 
-test('a phone redraws the mirror every other frame, but never shows a part it has not drawn', () => {
+test('a phone redraws the mirror every third frame, but never shows a part it has not drawn', () => {
     const { default: Mirror } = load('World/Mirror.ts');
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(1000, 3000));
     const scene = new THREE.Scene().add(glass);
     scene.updateMatrixWorld(true);
     const camera = new THREE.PerspectiveCamera(35, 0.46, 40, 90000);
     let drawn = 0;
+    let eye;
     const renderer = {
         outputEncoding: THREE.sRGBEncoding,
         shadowMap: {},
         getRenderTarget: () => null,
         setRenderTarget() {},
         getDrawingBufferSize: (size) => size.set(590, 1278),
-        render: () => drawn++,
+        render: (_, from) => {
+            drawn++;
+            eye = from;
+        },
     };
     /** Which of these frames redraw it, looking this far (radians) aside. */
     const frames = (mirror, turns) =>
@@ -548,11 +552,20 @@ test('a phone redraws the mirror every other frame, but never shows a part it ha
         });
     const inView = [0, 0.01, 0.02, 0.03, 0.04, 0.05];
     const phone = new Mirror(glass, renderer, true, true);
-    assert.deepEqual(frames(phone, inView), [1, 0, 1, 0, 1, 0]);
-    // The screen ends 0.14 to either side: the glass runs off it.
-    const edge = [0.17, 0.165, 0.16, 0.155, 0.15];
-    frames(phone, [0.16]);
-    assert.deepEqual(frames(phone, edge), [1, 1, 1, 1, 1], 'cut by the edge');
+    assert.deepEqual(frames(phone, inView), [1, 0, 0, 1, 0, 0]);
+    // The screen ends 0.14 to either side: the glass runs off it. What comes
+    // into view before the next picture is in this one already.
+    frames(phone, [1, 0.17]);
+    const shown = (x) =>
+        Math.abs(
+            new THREE.Vector3(x, 0, 0)
+                .applyMatrix4(eye.matrixWorldInverse)
+                .applyMatrix4(eye.projectionMatrix).x,
+        ) <= 1;
+    /** The last of the glass on screen, this far aside. */
+    const last = (turn) => 9000 * Math.tan(-turn + 0.144);
+    assert.ok(shown(last(0.17)) && shown(last(0.15)), 'ahead of the edge');
+    assert.ok(!shown(last(0.1)), 'and no more than that');
     assert.deepEqual(frames(phone, [1, 1.1, 0]), [0, 0, 1], 'back at once');
     assert.deepEqual(frames(phone, [2, 0]), [0, 1], 'every time');
     const computer = new Mirror(glass, renderer, false, true);
@@ -577,7 +590,7 @@ test('still furniture is drawn a quarter of the room at a time, and clicked piec
     const handle = add('Handle', 150);
     const far = add('Far handle', -100);
     const moving = add('Record', 120, false);
-    assert.equal(batchRoom(scene, { x: 0, z: 0 }), 1);
+    assert.equal(batchRoom(scene, { x: [0], z: [0] }), 1);
     const drawn = scene.children.filter((mesh) => mesh.layers.mask & 1);
     const whole = drawn.filter((mesh) => mesh.userData.whole);
     assert.deepEqual(
@@ -596,6 +609,43 @@ test('still furniture is drawn a quarter of the room at a time, and clicked piec
     ray.layers.enable(STILL);
     assert.equal(ray.intersectObjects(scene.children)[0].object, handle);
     assert.ok(lamp.parent && !lamp.geometry.attributes.normal);
+});
+
+test('finishes that share their pictures are one draw, each in its own colour', () => {
+    const { batchRoom, batchStatic } = load('Utils/StaticBatch.ts');
+    const finish = (color, roughness, more = {}) => {
+        const material = new THREE.MeshStandardMaterial({
+            color,
+            roughness,
+            ...more,
+        });
+        material.userData.finish = true;
+        return material;
+    };
+    const map = new THREE.Texture();
+    const scene = new THREE.Scene();
+    const add = (material) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
+        mesh.userData.still = true;
+        scene.add(mesh);
+    };
+    const lit = [];
+    add(finish('#ff0000', 0.2, { metalness: 1 }));
+    add(finish('#0000ff', 0.8));
+    add(finish('#00ff00', 0.4, { map }));
+    // Merging within a piece knows one material only.
+    assert.equal(batchStatic(scene).merged, 0);
+    assert.equal(
+        batchRoom(scene, { x: [9], z: [9] }, true, (m) => lit.push(m)),
+        1,
+    );
+    const [batch] = scene.children.filter((mesh) => mesh.userData.whole);
+    assert.deepEqual(lit, [batch.material], 'and it gets the room’s light');
+    const { color, finish: own, uv } = batch.geometry.attributes;
+    assert.equal(uv, undefined, 'no picture, no place in it');
+    const at = (i) => [color.getX(i), color.getZ(i), own.getX(i), own.getY(i)];
+    assert.deepEqual(at(0), [1, 0, 51, 255]);
+    assert.deepEqual(at(24), [0, 1, 204, 0]);
 });
 
 test('static batching merges a group’s unnamed pieces per material and keeps everything else', () => {

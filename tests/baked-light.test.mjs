@@ -269,7 +269,7 @@ test('every surface takes its light from the traced maps and nothing else', () =
     );
 });
 
-test('the weave costs one look through the air, and a low tier leaves it out, with the glints', () => {
+test('the weave costs one look through the air, and phones guess it, with one lamp’s glints', () => {
     const dress = (plain) => {
         const material = new THREE.MeshStandardMaterial({
             roughness: 0.5,
@@ -281,7 +281,9 @@ test('the weave costs one look through the air, and a low tier leaves it out, wi
         return {
             key: material.customProgramCacheKey(),
             looks: fragmentShader.match(/baked(Air|Both)\(vBakedAt/g) ?? [],
-            glints: fragmentShader.includes('bakedLampLight[i]'),
+            glints: +fragmentShader.match(
+                /i < (\d+); i\+\+\) \{\s+vec3 way/,
+            )[1],
             fragmentShader,
         };
     };
@@ -303,20 +305,21 @@ test('the weave costs one look through the air, and a low tier leaves it out, wi
                 `if ((n.${axis} > 0.0) != (plain.${axis} > 0.0) && w.${axis} > 0.004)`,
             ),
         );
-    assert.ok(full.glints);
+    assert.ok(full.glints > 1);
     assert.deepEqual(low.looks, []);
-    assert.ok(!low.glints);
+    assert.ok(low.fragmentShader.includes('dot(bakedUp - bakedFlat'));
+    assert.equal(low.glints, 1);
     assert.notEqual(full.key, low.key, 'two programs, never mixed up');
 });
 
-test('only a room that starts on the low tier is dressed plain', () => {
+test('phones, and a room that starts on the low tier, are dressed plain', () => {
     const { outputText } = ts.transpileModule(
         read('src/Application/World/Environment.ts'),
         { compilerOptions: { module: ts.ModuleKind.CommonJS } },
     );
-    const plain = (tier) => {
+    const plain = (tier, touch = false) => {
         const app = {
-            quality: { tier },
+            quality: { tier, device: { touch } },
             renderer: { instance: {} },
             resources: { items: { texture: {} } },
             scene: {},
@@ -357,11 +360,11 @@ test('only a room that starts on the low tier is dressed plain', () => {
         assert.throws(() => new exports.default(), /seen enough/);
         return seen[0];
     };
-    assert.deepEqual(['low', 'medium', 'high'].map(plain), [
-        true,
-        false,
-        false,
-    ]);
+    assert.deepEqual(
+        ['low', 'medium', 'high'].map((tier) => plain(tier)),
+        [true, false, false],
+    );
+    assert.equal(plain('medium', true), true);
 });
 
 test('lamps that are off are skipped, but never the tile kept as alpha', () => {

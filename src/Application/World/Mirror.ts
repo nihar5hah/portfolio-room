@@ -5,8 +5,9 @@ import * as THREE from 'three';
  * light the room is cheap enough to draw twice: before the room itself
  * (Renderer.ts), only while the glass is in view, only the part of the room
  * it shows, at the size it is on screen, and every other frame when nobody
- * moves. Phones do that even as they move: it keeps them cool, and the
- * picture of 16 ms ago is a few pixels off.
+ * moves. Phones draw it every third frame, moving or not, and a little past
+ * the edge of the screen: that keeps them cool, and a picture of 33 ms ago is
+ * a few pixels off.
  *
  * After three.js's Reflector, but stored as the screen shows it: a linear
  * target would make three.js compile every material a second time.
@@ -17,7 +18,7 @@ export default class Mirror {
     private eye = new THREE.PerspectiveCamera();
     private matrix = new THREE.Matrix4();
     private frame = 0;
-    /** Part of the glass was off the screen in the last picture. */
+    /** The glass ran past the last picture, right beside the visitor. */
     private cut = false;
 
     constructor(
@@ -90,10 +91,10 @@ export default class Mirror {
         const from = new THREE.Vector3().setFromMatrixPosition(
             camera.matrixWorld,
         );
-        // Glass that runs off the screen has no picture yet of what comes
-        // into view next.
+        // Glass that runs past its picture has none yet of what comes into
+        // view next.
         const rest = !moved || (this.small && !this.cut);
-        if (this.frame++ % 2 && rest) return;
+        if (this.frame++ % (this.small ? 3 : 2) && rest) return;
         const at = new THREE.Vector3().setFromMatrixPosition(glass.matrixWorld);
         const normal = new THREE.Vector3(0, 0, 1).transformDirection(
             glass.matrixWorld,
@@ -199,9 +200,11 @@ export default class Mirror {
             lo.min(spot);
             hi.max(spot);
         }
-        this.cut = Math.min(lo.x, lo.y) < -1 || Math.max(hi.x, hi.y) > 1;
-        lo.clampScalar(-1, 1);
-        hi.clampScalar(-1, 1);
+        // How far past the screen's edge a phone draws, to be ahead of it.
+        const edge = this.small ? 1.3 : 1;
+        this.cut = !this.small && Math.max(-lo.x, -lo.y, hi.x, hi.y) > 1;
+        lo.clampScalar(-edge, edge);
+        hi.clampScalar(-edge, edge);
         const w = hi.x - lo.x,
             h = hi.y - lo.y;
         if (w < 1e-3 || h < 1e-3) return share;

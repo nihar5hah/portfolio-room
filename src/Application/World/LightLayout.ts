@@ -149,9 +149,9 @@ const reading = SPOTS['Floor lamp'],
     bedside = SPOTS['Bed and walnut headboard'].z;
 
 export const LAMPS: Record<string, Lamp[]> = {
-    // The code monitor, turned to whoever sits at the desk.
+    // The desk monitor, turned to whoever sits there.
     screen: [
-        panel([1735, 1100, -5290], [1000, 1000, -2800], [1300, 2280], 9, 160),
+        panel([1973, 775, -5263], [1010, 775, -2850], [2560, 1440], 9, 160),
     ],
     // Light spills out of the shade above and below, and glows through it.
     floorLamp: [

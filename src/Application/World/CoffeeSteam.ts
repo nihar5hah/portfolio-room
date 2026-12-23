@@ -48,7 +48,10 @@ export default class CoffeeSteam {
             this.model.material,
         );
 
-        this.model.mesh.position.copy(new THREE.Vector3(1480, 190, -4080));
+        // Out of the mug, wherever that stands.
+        const mug = this.scene.getObjectByName('Desk mug');
+        if (mug) this.model.mesh.position.copy(mug.position);
+        this.model.mesh.position.y += 642;
 
         this.scene.add(this.model.mesh);
     }

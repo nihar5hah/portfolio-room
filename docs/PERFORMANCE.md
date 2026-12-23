@@ -198,6 +198,37 @@ adds). Begu is left out: he walks, and is in the picture or not.
   768 px, album covers at 512 px, and fewer triangles in things nobody holds.
 - Not measured: a phone.
 
+## Seventh pass: the dark room on a phone
+
+The refurnished room was faster on an M4 and slower on an iPhone 14 Pro. An
+M4 shares out its shader memory as it runs and hardly notices a draw call; an
+A16 does neither. Standing in the room it sent 209 draws a frame, mirror
+included, where the version before the rebuild sent 174. Draws and thousands
+of triangles in the same six views, portrait, without the mirror:
+
+| | Before the rebuild | Now |
+| --- | --- | --- |
+| Opening | 138 / 169 | 104 / 170 |
+| From the right | 165 / 205 | 116 / 206 |
+| Desk | 94 / 102 | 53 / 77 |
+| Library | 55 / 38 | 29 / 38 |
+| Bed | 48 / 43 | 46 / 72 |
+| TV wall | 55 / 97 | 55 / 98 |
+
+- **Finishes are mixed.** Brass, steel, lacquer and rubber were a draw each in
+  every part of the room, some for 40 triangles. What shares its pictures (or
+  has none) is now one draw; each corner carries its colour, gloss, metal and
+  depth of relief (`batchRoom`, `userData.finish`). The picture is the same to
+  the eye: under 0.4% of pixels differ by more than 12 of 255.
+- **The room is cut in nine, not four**, so a look at the bed does not draw
+  the wardrobe's neighbours.
+- **Phones get a shorter shader** (`BakedLight`, `plain`): relief is guessed
+  from the way a surface leans instead of read from the air twelve times, and
+  only the reading lamp glints. Without any glints an M4 drew a phone's frame
+  6 to 24% faster than with the full shader.
+- **The mirror** is redrawn every third frame on phones, and a little past the
+  screen's edge, so glass that runs off it no longer means every frame.
+
 ## How it works
 
 ### Quality tiers and the governor (`src/Application/Utils/Quality.ts`)
@@ -218,7 +249,7 @@ silicon away), and Firefox gives stand-in names ending in "or similar".
 | Small shadow casters (< 5–8 cm) | yes | no | no |
 | Relief in the traced light, lamp highlights | yes | yes | no |
 | Textures | full | full; phones ≤ 1024 px colour, ≤ 512 px relief | ≤ 512 px colour, ≤ 256 px relief, no anisotropy |
-| Mirror | 512×1024 | 512×1024; phones and tablets 256×512, every other frame | 256×512, every other frame |
+| Mirror | 512×1024 | 512×1024; phones and tablets 256×512, every third frame | 256×512, every third frame |
 | Begu's fur (shells) | 18 | 9 | none |
 | Dust motes, fast rain beads | yes | yes | no |
 | Desktop in the Mac | preloaded when idle | preloaded on desktops | on demand |

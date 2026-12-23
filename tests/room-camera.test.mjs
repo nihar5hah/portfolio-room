@@ -415,7 +415,10 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         scale() {},
     };
     globalThis.Path2D = class {};
-    globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+    globalThis.document = {
+        addEventListener() {},
+        createElement: () => ({ getContext: () => ctx }),
+    };
     const app = {
         reducedMotion: { matches: false },
         time: { delta: 16 },
@@ -535,7 +538,7 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
             };
         if (name === './Layout') return layout;
         if (
-            /^\.\/(DuneSofa|Lounge|DayNight|Fixtures|Furniture|Prints|LightLayout|BakedLight|WindowView)$/.test(
+            /^\.\/(DuneSofa|Lounge|DayNight|Fixtures|Furniture|DeskMonitor|Prints|LightLayout|BakedLight|WindowView)$/.test(
                 name,
             )
         )
@@ -560,6 +563,34 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
     room.updateMatrixWorld(true);
     const bounds = (name) =>
         new THREE.Box3().setFromObject(room.getObjectByName(name), true);
+    const kreo = room.getObjectByName('Kreo monitor');
+    const shown = kreo.getObjectByName('Picture on the Kreo monitor');
+    let front = -Infinity;
+    const corner = new THREE.Vector3();
+    kreo.traverse((part) => {
+        if (part.material?.name !== 'black_glass') return;
+        const { position } = part.geometry.attributes;
+        for (let i = 0; i < position.count; i++) {
+            corner.fromBufferAttribute(position, i);
+            kreo.worldToLocal(part.localToWorld(corner));
+            front = Math.max(front, corner.z);
+        }
+    });
+    assert.ok(
+        shown.position.z - front > 3 && shown.position.z - front < 12,
+        'the picture lies on the glass, not in it (they would flicker)',
+    );
+    // The arm holds the desk's edge, above and below, and the screen's back.
+    const [arm, table] = [bounds('Monitor arm'), bounds('Walnut studio desk')];
+    const board = bounds('Desk mat').min.y;
+    assert.ok(arm.min.z < table.min.z && arm.max.z > table.min.z + 100);
+    assert.ok(arm.min.y < board - 112 && arm.max.y > board + 1000);
+    const held = new THREE.Vector3(0, 0.377 * 3300, -0.0163 * 3300);
+    assert.ok(arm.distanceToPoint(kreo.localToWorld(held)) < 20);
+    assert.ok(
+        arm.min.z > bounds('Slat wall').max.z,
+        'and its elbow keeps off the wall',
+    );
     const neon = bounds('Confido Health neon sign');
     const tvFrame = bounds('Wall mounted TV frame');
     assert.ok(
@@ -1701,9 +1732,6 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         ],
         [
             [
-                'Poster: astroworld',
-                'Poster: blonde',
-                'Poster: currents',
                 'Barcelona jersey frame',
                 'Argentina jersey frame',
                 'Wall mounted TV frame',

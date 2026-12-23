@@ -153,21 +153,6 @@ const POSTERS = {
         'Kanye West',
         'On Sight, Black Skinhead, I Am a God, New Slaves, Hold My Liquor, I’m In It, Blood on the Leaves, Guilt Trip, Send It Up, Bound 2',
     ],
-    astroworld: [
-        'ASTROWORLD',
-        'Travis Scott',
-        'STARGAZING, CAROUSEL, SICKO MODE, R.I.P. SCREW, STOP TRYING TO BE GOD, NO BYSTANDERS, SKELETONS, WAKE UP, 5% TINT, NC-17, ASTROTHUNDER, YOSEMITE, CAN’T SAY, WHO? WHAT!, BUTTERFLY EFFECT, HOUSTONFORNICATION, COFFEE BEAN',
-    ],
-    blonde: [
-        'Blonde',
-        'Frank Ocean',
-        'Nikes, Ivy, Pink + White, Be Yourself, Solo, Skyline To, Self Control, Good Guy, Nights, Solo (Reprise), Pretty Sweet, Facebook Story, Close to You, White Ferrari, Seigfried, Godspeed, Futura Free',
-    ],
-    currents: [
-        'Currents',
-        'Tame Impala',
-        'Let It Happen, Nangs, The Moment, Yes I’m Changing, Eventually, Gossip, The Less I Know the Better, Past Life, Disciples, ’Cause I’m a Man, Reality in Motion, Love/Paranoia, New Person, Same Old Mistakes',
-    ],
 } as const;
 export type Poster = keyof typeof POSTERS;
 
@@ -183,6 +168,8 @@ export function albumPoster(album: Poster, cover: THREE.Texture) {
         ctx.fillStyle = '#141418';
         ctx.fillRect(0, 0, W, H);
     });
+    // Painted again when its cover comes: phones leave it its size.
+    map.userData.still = false;
     // The models count pictures from the top.
     map.flipY = false;
     const paint = () => {
@@ -214,84 +201,92 @@ export function albumPoster(album: Poster, cover: THREE.Texture) {
     return { map, paint };
 }
 
-/** What is open on the code monitor: how this very room is lit. */
+/** What is open on the desk monitor: how this very room is lit. */
 export function codeScreen() {
     const code = `
 /** The room as it is lit now. */
 lightRoom(level, now, afresh) {
     const baked = this.baked;
     if (!baked) return;
-    const { day, golden, flash } = now;
+    const { day, golden } = now;
 
     // Every lamp has a traced tile of its own;
     // its colour and its switch come in here.
-    for (const [tile, group, color, full]
-        of TRACED_LAMPS)
-        baked.set(
-            tile,
-            color,
-            GAIN * full * level[group],
-        );
+    for (const [tile, group, color, full] of TRACED_LAMPS)
+        baked.set(tile, color, GAIN * full * level[group]);
 
     // The city's sky, behind the blind.
-    const sky = mixColor(
-        '#33406a',
-        '#eff2f7',
-        day,
-    ).lerp(ember, golden * 0.6);
+    const sky = mixColor('#33406a', '#eff2f7', day)
+        .lerp(ember, golden * 0.6);
     baked.set('sky', sky, window);
 
     // Only what changed is drawn again.
     if (!baked.render(renderer)) return;
     if (afresh || changed) this.reflect();
-}
-
-$ npm test
-# tests 173
-# pass 173
-# fail 0
-
-$ git status
-On branch main
-nothing to commit, working tree clean
-
-$ _`
+}`
         .trim()
         .split('\n');
-    return picture(560, 960, (ctx) => {
-        ctx.fillStyle = '#0c0e13';
-        ctx.fillRect(0, 0, 560, 960);
-        ctx.fillStyle = '#161922';
-        ctx.fillRect(0, 0, 560, 34);
-        ctx.font = '500 14px -apple-system, "Helvetica Neue", sans-serif';
+    const shell = `
+$ git status
+On branch main
+nothing to commit,
+working tree clean
+
+$ begu run
+click the screen
+to play _`
+        .trim()
+        .split('\n');
+    const map = picture(1024, 576, (ctx) => {
+        const box = (
+            color: string,
+            x: number,
+            y: number,
+            w: number,
+            h: number,
+        ) => {
+            ctx.fillStyle = color;
+            ctx.fillRect(x, y, w, h);
+        };
+        box('#0c0e13', 0, 0, 1024, 576);
+        box('#090a0e', 700, 0, 324, 576);
+        box('#161922', 0, 0, 1024, 36);
+        box('#0c0e13', 0, 0, 170, 36);
+        box('#e9b45c', 0, 0, 170, 2);
+        ctx.font = '500 15px -apple-system, "Helvetica Neue", sans-serif';
         ctx.fillStyle = '#c9cedb';
-        ctx.fillText('Environment.ts', 22, 22);
-        ctx.font = '15px Menlo, Consolas, monospace';
+        ctx.fillText('Environment.ts', 24, 24);
+        ctx.fillText('Terminal', 722, 24);
+        ctx.font = '17px Menlo, Consolas, monospace';
         const wide = ctx.measureText('m').width;
+        shell.forEach((line, i) => {
+            ctx.fillStyle = line[0] === '$' ? '#e9b45c' : '#cdd3e0';
+            ctx.fillText(line, 722, 70 + i * 24);
+        });
         code.forEach((line, i) => {
-            const y = 66 + i * 21;
+            const y = 70 + i * 24;
             ctx.fillStyle = '#3c4354';
-            ctx.fillText(String(i + 1).padStart(2), 14, y);
+            ctx.fillText(String(i + 1).padStart(2), 16, y);
             let at = 0;
             const note = /^\s*(\/\/|\/\*)/.test(line);
-            const shell = /^[$#]/.test(line);
             for (const word of line.split(/(\s+|'[^']*'|\b)/)) {
                 ctx.fillStyle = note
                     ? '#66708a'
-                    : shell
+                    : /^'/.test(word)
                       ? '#e9b45c'
-                      : /^'/.test(word)
-                        ? '#e9b45c'
-                        : /^(const|for|of|if|return|this)$/.test(word)
-                          ? '#8fb1ff'
-                          : /^[\d.]+$/.test(word)
-                            ? '#d99a6c'
-                            : '#cdd3e0';
-                ctx.fillText(word, 50 + at * wide, y);
+                      : /^(const|for|of|if|return|this)$/.test(word)
+                        ? '#8fb1ff'
+                        : /^[\d.]+$/.test(word)
+                          ? '#d99a6c'
+                          : '#cdd3e0';
+                ctx.fillText(word, 54 + at * wide, y);
                 at += word.length;
             }
         });
     });
+    // Small print: phones leave it its size.
+    map.userData.still = false;
+    return map;
 }
 
 /** The desk mat: the contour lines of hills that are nowhere. */

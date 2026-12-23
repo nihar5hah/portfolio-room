@@ -9,14 +9,6 @@ import bmesh
 from pieces.door import picture
 from pieces.window import ring
 
-#: name: outer width and height, frame, depth. Printed to the edge.
-POSTERS = {
-    "Poster large": (0.84, 1.19, 0.016, 0.024),
-    "Poster medium": (0.5, 0.7, 0.014, 0.022),
-    "Poster small": (0.32, 0.44, 0.012, 0.02),
-}
-
-
 def moulding(a, w, h, wide, deep, lip=0.008):
     """A square section with an eased front, rebated for glass behind its lip."""
     ring(a, w, h, 0, [(0, 0.001), (0, deep - 0.003), (0.003, deep), (wide - 0.004, deep), (wide, deep - 0.004), (wide, deep - lip), (wide - 0.007, deep - lip), (wide - 0.007, 0.001)], "black_wood")
@@ -44,9 +36,10 @@ def framed_print(kit):
     return a.finish()
 
 
-def poster(kit, name):
-    a = kit.Asset(name)
-    w, h, wide, deep = POSTERS[name]
+def poster(kit):
+    """Printed to the edge."""
+    a = kit.Asset("Poster")
+    w, h, wide, deep = 0.32, 0.44, 0.012, 0.02
     moulding(a, w, h, wide, deep)
     a.box((w - 0.012, 0.004, h - 0.012), (0, -0.003, 0), "matte_black", 0)
     y = -(deep - 0.0095)
@@ -69,4 +62,4 @@ def mirror(kit):
 
 
 def build(kit):
-    return [framed_print(kit), *(poster(kit, name) for name in POSTERS), mirror(kit)]
+    return [framed_print(kit), poster(kit), mirror(kit)]

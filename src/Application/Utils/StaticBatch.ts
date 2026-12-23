@@ -144,14 +144,19 @@ export const STILL = 1;
 
 /**
  * Furniture that never moves (`userData.still`), across the whole room: what
- * shares a material in the same quarter of it is drawn at once. The pieces
+ * shares a material in the same part of it is drawn at once, and so are
+ * finishes that share their pictures (`userData.finish`): every brass, black
+ * and lacquer in one go, every dye of wool in another. `light` hands such a
+ * mixed material the room's light. A phone pays for every draw. The pieces
  * stay where they are for clicks, sight lines and names, on a layer no camera
- * draws. `spare`: let go of what only drawing needed.
+ * draws. `lines`: where the room is cut into parts, or a look at the bed
+ * would draw the whole of it. `spare`: let go of what only drawing needed.
  */
 export function batchRoom(
     root: THREE.Object3D,
-    middle: { x: number; z: number },
+    lines: { x: number[]; z: number[] },
     spare = true,
+    light?: (material: THREE.MeshStandardMaterial) => void,
 ) {
     root.updateMatrixWorld(true);
     const groups = new Map<string, THREE.Mesh[]>();
@@ -163,7 +168,7 @@ export function batchRoom(
         if (
             still &&
             mesh.isMesh &&
-            eligible(mesh, true) &&
+            eligible(mesh, true, false, true) &&
             mesh.matrixWorld.determinant() > 0
         ) {
             const { geometry } = mesh;
@@ -171,7 +176,10 @@ export function batchRoom(
             centre
                 .copy(geometry.boundingSphere!.center)
                 .applyMatrix4(mesh.matrixWorld);
-            const key = `${centre.x > middle.x}|${centre.z > middle.z}|${keyOf(mesh)}`;
+            const part = (['x', 'z'] as const).map(
+                (axis) => lines[axis].filter((at) => centre[axis] > at).length,
+            );
+            const key = `${part}|${keyOf(mesh, true)}`;
             const list = groups.get(key);
             if (list) list.push(mesh);
             else groups.set(key, [mesh]);
@@ -182,8 +190,9 @@ export function batchRoom(
     let saved = 0;
     for (const meshes of groups.values()) {
         if (meshes.length < 2) continue;
+        const mixed = meshes.some((m) => m.material !== meshes[0].material);
         const parts = meshes.map((mesh) => {
-            const part = mesh.geometry.clone();
+            const part = mixed ? finished(mesh) : mesh.geometry.clone();
             part.clearGroups();
             return part.applyMatrix4(mesh.matrixWorld);
         });
@@ -192,7 +201,10 @@ export function batchRoom(
         if (!geometry) continue;
         geometry.computeBoundingSphere();
         const [first] = meshes;
-        const batch = new THREE.Mesh(geometry, first.material);
+        const batch = new THREE.Mesh(
+            geometry,
+            mixed ? mix(first.material as Finish, light) : first.material,
+        );
         batch.castShadow = first.castShadow;
         batch.receiveShadow = first.receiveShadow;
         batch.renderOrder = first.renderOrder;
@@ -216,9 +228,97 @@ export function batchRoom(
     return saved;
 }
 
-function eligible(mesh: THREE.Mesh, named = false, transparent = false) {
-    if (!mesh.isMesh || (!named && mesh.name !== '') || mesh.children.length)
-        return false;
+type Finish = THREE.MeshStandardMaterial;
+
+/** What a finish's shader reads of a mesh; the rest is left behind. */
+const read = ({ material, geometry: { attributes } }: THREE.Mesh) =>
+    [
+        'position',
+        'normal',
+        (material as Finish).map && 'uv',
+        (material as Finish).userData.baked === 'page' && 'page',
+    ].filter((name): name is string => !!name && name in attributes);
+
+/** A piece that carries its material's colour, gloss and depth of relief. */
+function finished(mesh: THREE.Mesh) {
+    const { index, attributes } = mesh.geometry;
+    const { color, roughness, metalness, normalScale, vertexColors, userData } =
+        mesh.material as Finish;
+    const part = new THREE.BufferGeometry();
+    part.index = index;
+    for (const name of read(mesh))
+        part.setAttribute(name, attributes[name].clone());
+    const { count } = attributes.position;
+    const tint = new Float32Array(count * 3);
+    const finish = new Uint8Array(count * 4);
+    const own = [roughness, metalness, userData.grain ?? 0, normalScale.x / 4];
+    for (let i = 0; i < count; i++) {
+        const tone = vertexColors ? attributes.color.getX(i) : 1;
+        tint.set([color.r * tone, color.g * tone, color.b * tone], i * 3);
+        finish.set(
+            own.map((v) => Math.round(v * 255)),
+            i * 4,
+        );
+    }
+    part.setAttribute('color', new THREE.BufferAttribute(tint, 3));
+    part.setAttribute('finish', new THREE.BufferAttribute(finish, 4, true));
+    return part;
+}
+
+/** One material for all of them: it takes what `finished` put in the mesh. */
+function mix(first: Finish, light?: (material: Finish) => void) {
+    const material = first.clone();
+    material.name = 'Mixed finishes';
+    material.color.set('#ffffff');
+    material.roughness = material.metalness = 1;
+    material.normalScale.set(4, -4);
+    material.vertexColors = true;
+    material.userData = { ...first.userData, mixed: true };
+    material.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+            .replace(
+                '#include <common>',
+                '#include <common>\nattribute vec4 finish;\nvarying vec4 vFinish;',
+            )
+            .replace(
+                '#include <begin_vertex>',
+                '#include <begin_vertex>\nvFinish = finish;',
+            );
+        shader.fragmentShader = shader.fragmentShader
+            .replace(
+                '#include <common>',
+                '#include <common>\nvarying vec4 vFinish;',
+            )
+            .replace(
+                '#include <roughnessmap_fragment>',
+                '#include <roughnessmap_fragment>\nroughnessFactor *= vFinish.x;',
+            )
+            .replace(
+                '#include <metalnessmap_fragment>',
+                '#include <metalnessmap_fragment>\nmetalnessFactor *= vFinish.y;',
+            )
+            .replace(
+                '#include <normal_fragment_maps>',
+                THREE.ShaderChunk.normal_fragment_maps.replace(
+                    'mapN.xy *= normalScale;',
+                    'mapN.xy *= normalScale * vFinish.w;',
+                ),
+            );
+    };
+    material.customProgramCacheKey = () => 'mixed';
+    light?.(material);
+    return material;
+}
+
+function eligible(
+    mesh: THREE.Mesh,
+    named = false,
+    transparent = false,
+    /** What hangs on it: only if the mesh itself stays where it is. */
+    parent = false,
+) {
+    if (!mesh.isMesh || (!named && mesh.name !== '')) return false;
+    if (mesh.children.length && !parent) return false;
     if (
         (mesh as THREE.SkinnedMesh).isSkinnedMesh ||
         (mesh as THREE.InstancedMesh).isInstancedMesh ||
@@ -255,10 +355,14 @@ function eligible(mesh: THREE.Mesh, named = false, transparent = false) {
     return true;
 }
 
-function keyOf(mesh: THREE.Mesh) {
+/** What can be drawn together; `mixing`: finishes that share pictures too. */
+function keyOf(mesh: THREE.Mesh, mixing = false) {
     const material = mesh.material as THREE.Material;
     const geometry = mesh.geometry;
-    const attributes = Object.keys(geometry.attributes)
+    const { baked } = material.userData;
+    const finish = mixing && material.userData.finish;
+    const { map, normalMap, roughnessMap, side } = material as Finish;
+    const attributes = (finish ? read(mesh) : Object.keys(geometry.attributes))
         .sort()
         .map((name) => {
             const a = geometry.attributes[name] as THREE.BufferAttribute;
@@ -266,7 +370,11 @@ function keyOf(mesh: THREE.Mesh) {
         })
         .join(',');
     return [
-        material.uuid,
+        finish
+            ? [map, normalMap, roughnessMap].map((t) => t?.uuid).join() +
+              side +
+              baked
+            : material.uuid,
         mesh.castShadow,
         mesh.receiveShadow,
         mesh.renderOrder,

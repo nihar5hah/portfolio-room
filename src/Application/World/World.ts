@@ -150,12 +150,13 @@ export default class World {
         const suitcase = this.scene.getObjectByName('Travel suitcase');
         if (suitcase) mergeModel(suitcase, suitcase);
         this.batching = batchStatic(this.scene);
-        // And the furniture that stands still, a quarter of the room at a
+        // And the furniture that stands still, a ninth of the room at a
         // time. The light's export (scripts) reads the pieces whole.
         batchRoom(
             this.scene,
-            { x: 2500, z: 6500 },
+            { x: [-6000, 6000], z: [1000, 10000] },
             !(window as { __app?: unknown }).__app,
+            (material) => this.environment.baked?.mixed(material),
         );
         const quality = this.application.quality;
         // Shadow pass: small pieces cast shadows nobody can see at

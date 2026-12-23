@@ -29,7 +29,7 @@ WALLED = {
     "Record ledge", "Framed print", "Jersey frame", "Hook rail", "Entry door",
     "Doorway transom", "Bangalore window", "Wall mounted TV frame", "Window seat", "Bedside table",
     "Skirting", "Picture rail", "Shelf books", "Shelf things", "Ledge books", "Window blind", "Wall plate",
-    "Poster large", "Poster medium", "Poster small", "Slat wall", "Tambour doors",
+    "Poster", "Slat wall", "Tambour doors",
 }  # fmt: skip
 #: `tone` is a grey vertex colour on every part, glTF COLOR_0: linear, stored
 #: at 0.8 of its value so a worn edge can pass 1. Normalized: 16 bits as

@@ -219,13 +219,14 @@ const SHINING = (
             },
         })),
 );
-const GLINTS = /* glsl */ `
+/** The first is the reading lamp, the one that shows most. */
+const glints = (lamps: number) => /* glsl */ `
     {
         vec3 bakedGrey = vec3(0.3, 0.6, 0.1);
         float bakedHere = dot(baked.rgb, bakedGrey);
         // How many times brighter a highlight's middle is, over what shows.
         float bakedKeen = mix(0.04, 1.0, metalnessFactor) / (0.01 * pow(material.roughness, 4.0) + 1e-6);
-        for (int i = 0; i < ${SHINING.length}; i++) {
+        for (int i = 0; i < ${lamps}; i++) {
             vec3 way = bakedLamps[i].xyz - vBakedAt;
             float far = length(way);
             way /= far;
@@ -363,7 +364,11 @@ export default class BakedLight {
             : null;
     }
 
-    /** `plain` leaves out the relief and the glints: the low tier. */
+    /**
+     * `plain` guesses the relief and leaves out all glints but the reading
+     * lamp's: phones, and the low tier. Most of the screen is cloth and wall, and a phone's GPU pays
+     * for the whole shader on every pixel, taken branch or not.
+     */
     constructor(
         room: THREE.Texture,
         things: THREE.Texture,
@@ -709,6 +714,14 @@ export default class BakedLight {
             : dress(mesh.material);
     }
 
+    /** The light of the first of them, for a batch of many finishes. */
+    mixed(material: THREE.MeshStandardMaterial) {
+        this.patch(material, material.userData.baked, false, {
+            compile: material.onBeforeCompile,
+            key: material.customProgramCacheKey,
+        });
+    }
+
     private patch(
         material: THREE.MeshStandardMaterial,
         source: Source,
@@ -735,13 +748,9 @@ export default class BakedLight {
         };
         const shell =
             source === 'floor' || source === 'walls' || source === 'trim';
-        const relief =
-            !this.plain && !!(material.normalMap || material.bumpMap);
+        const relief = !!(material.normalMap || material.bumpMap);
         const boards = varnish && !!material.map;
-        const clouds =
-            source === 'walls' &&
-            !this.plain &&
-            !!this.uniforms.bakedClouds.value;
+        const clouds = source === 'walls' && !!this.uniforms.bakedClouds.value;
         if (source === 'walls' && material.normalMap)
             material.normalScale.setScalar(1.1);
         // Dark pores are rough, clear wood is smooth: a wood's own picture
@@ -761,10 +770,9 @@ export default class BakedLight {
               : material.name === 'bulb'
                 ? 'bulb'
                 : '';
-        // Cloth and matt paint have no highlights to speak of.
-        // One shader for matt and shiny alike, fewer to build: matt ones skip
-        // the glints as they run.
-        const shiny = !this.plain;
+        // In a batch of many finishes each corner has its own.
+        const { mixed } = material.userData;
+        const pores = mixed ? 'vFinish.z' : 'bakedGrain';
         // Clamped here, not per corner: walls and floor run on past the room.
         const read =
             source === 'trim'
@@ -826,7 +834,7 @@ export default class BakedLight {
                     '#include <roughnessmap_fragment>',
                     `#include <roughnessmap_fragment>
                     #ifdef USE_MAP
-                    if (bakedGrain > 0.0) roughnessFactor *= clamp(1.9 - 0.9 * sampledDiffuseColor.g / bakedGrain, 0.7, 1.5);
+                    if (${pores} > 0.0) roughnessFactor *= clamp(1.9 - 0.9 * sampledDiffuseColor.g / ${pores}, 0.7, 1.5);
                     #endif
                     ${clouds ? 'roughnessFactor *= bakedChalk;' : ''}`,
                 )
@@ -859,15 +867,19 @@ export default class BakedLight {
                             : ''
                     }
                     ${
-                        relief && source !== 'air'
-                            ? `// The map knows how much light arrives, the air which way it comes:
+                        !relief || source === 'air'
+                            ? ''
+                            : this.plain
+                              ? `// Light comes from above, near enough, or from the room's
+                    // middle: no reads, where a phone would feel twelve more.
+                    baked.rgb *= clamp(1.0 + dot(bakedUp - bakedFlat, vec3(0.0, 0.9, 0.0) - 0.6 * sign(vBakedAt) * vec3(1.0, 0.0, 1.0)), 0.45, 1.7);`
+                              : `// The map knows how much light arrives, the air which way it comes:
                     // together they show the weave and the grain.
                     // Far off, or on a smooth stretch, there is none to show.
                     if (dot(bakedUp, bakedFlat) < 0.9999) {
                         vec2 bakedWeave = bakedBoth(vBakedAt + bakedFlat * 330.0, bakedUp, bakedFlat) + 0.004;
                         baked.rgb *= clamp(bakedWeave.x / bakedWeave.y, 0.45, 1.7);
                     }`
-                            : ''
                     }
                     ${
                         source === 'floor' || source === 'page'
@@ -886,15 +898,15 @@ export default class BakedLight {
                     radiance = mix(baked.rgb * 0.25, radiance, bakedOpen);
 `,
                 );
-            if (shiny)
-                shader.fragmentShader = shader.fragmentShader.replace(
-                    '#include <lights_fragment_end>',
-                    `#include <lights_fragment_end>
+            // Matt ones skip it as they run: one shader fewer to build.
+            shader.fragmentShader = shader.fragmentShader.replace(
+                '#include <lights_fragment_end>',
+                `#include <lights_fragment_end>
                     #ifndef USE_ROUGHNESSMAP
-                    if (roughness < 0.9)
+                    if (${mixed ? 'vFinish.x' : 'roughness'} < 0.9)
                     #endif
-                    ${GLINTS}`,
-                );
+                    ${glints(this.plain ? 1 : SHINING.length)}`,
+            );
             if (varnish)
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <lights_fragment_end>',
@@ -909,7 +921,7 @@ export default class BakedLight {
                     }`,
                 );
         };
-        const own = `${source}:${varnish}:${relief}:${shiny}:${boards}:${clouds}:${glow}`;
+        const own = `${source}:${varnish}:${relief}:${this.plain}:${boards}:${clouds}:${glow}`;
         material.customProgramCacheKey = () =>
             `${before.key?.call(material) ?? ''}|baked:${own}`;
         material.needsUpdate = true;

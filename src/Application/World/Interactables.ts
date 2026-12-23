@@ -8,6 +8,8 @@ import bus from '../UI/EventBus';
 type Action = {
     label: string;
     run: () => void;
+    /** As the finger lands, not as it lifts: for a game. */
+    press?: () => void;
     /** Act on the first tap on touch screens too (petting Begu). */
     instant?: boolean;
 };
@@ -84,7 +86,15 @@ export default class Interactables {
                     label: 'Match night',
                     run: () => bus.dispatch('openTv', {}),
                 }));
-            else if (name === 'Bed and walnut headboard')
+            else if (name === 'Kreo monitor') {
+                const monitor = this.app.world.environment.deskMonitor;
+                this.add(object, () => ({
+                    label: monitor.playing ? 'Jump' : 'Play Begu Run',
+                    run: () => monitor.start(),
+                    press: () => monitor.run?.jump(),
+                    instant: true,
+                }));
+            } else if (name === 'Bed and walnut headboard')
                 this.add(object, () => ({
                     label: this.asleep ? 'Wake up' : 'Good night',
                     run: () => this.toggleSleep(),
@@ -242,6 +252,7 @@ export default class Interactables {
             const hit = this.hit(event);
             if (armed !== null && hit?.label !== armed) disarm();
             pressed = hit ? { x: event.clientX, y: event.clientY, hit } : null;
+            hit?.press?.();
             if (hit) event.preventDefault(); // no compatibility mousedown camera move
         });
         document.addEventListener('pointercancel', disarm);

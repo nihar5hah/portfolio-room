@@ -91,7 +91,13 @@ export default class Furniture {
         }
         if (spec.emissive) settings.emissive = linear(spec.emissive);
         const material = new THREE.MeshStandardMaterial(settings);
-        material.userData = { linearColor: true, grain: PORES[spec.map!] };
+        material.userData = {
+            linearColor: true,
+            grain: PORES[spec.map!],
+            // A colour and a gloss, no more: a batch may mix it with others
+            // that share its pictures (Utils/StaticBatch.ts).
+            finish: !spec.emissive && spec.opacity === undefined,
+        };
         this.made.set(name, material);
         return material;
     }
@@ -131,7 +137,7 @@ export default class Furniture {
     /** Give the parts of `piece` in this material one of their own. */
     own(piece: THREE.Object3D, name: Surface) {
         const material = this.material(name).clone();
-        material.userData = { ...this.material(name).userData };
+        material.userData = { ...this.material(name).userData, finish: false };
         piece.traverse((part) => {
             const mesh = part as THREE.Mesh;
             if (!mesh.isMesh) return;
@@ -150,6 +156,7 @@ export default class Furniture {
         const known = this.made.get(key);
         if (known) return known;
         const material = plain.clone();
+        material.userData = { ...plain.userData };
         material.vertexColors = true;
         // Unshaded is 0.8 (kit.py, TONE), to leave room for lighter boards.
         material.color.multiplyScalar(1 / 0.8);

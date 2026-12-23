@@ -167,9 +167,6 @@ export const SPOTS = spots({
     'Corner light': { x: -16650, z: 17150, turn: (3 * quarter) / 2 },
     // Turned so their leaves stay out of the walls and the drape.
     'Tall palm': { x: -15650, z: 16130, turn: 5.67, size: 0.42 },
-    'Poster: astroworld': { x: -12700, z: 18500, turn: Math.PI, up: 1.6 },
-    'Poster: blonde': { x: 11700, z: 18500, turn: Math.PI, up: 1.5 },
-    'Poster: currents': { x: 13700, z: 18500, turn: Math.PI, up: 1.5 },
     // Right of the flag, one over the other.
     'Poster: graduation': { x: 4830, z: -6500, up: 1.98 },
     'Poster: yeezus': { x: 4830, z: -6500, up: 1.5 },

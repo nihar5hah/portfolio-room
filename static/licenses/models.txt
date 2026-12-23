@@ -190,5 +190,5 @@ Plants (scripts/assets/pieces/plants.py; their leaves share static/room/material
 - The rubber plant and the palm, their leaf pictures too, are original.
 
 Framed posters (December 2026)
-Drawn in the browser from the album covers listed above (src/Application/World/Prints.ts, albumPoster): Graduation, Yeezus, ASTROWORLD, Blonde, Currents. Artwork remains owned by its respective rights holders.
+Drawn in the browser from the album covers listed above (src/Application/World/Prints.ts, albumPoster): Graduation, Yeezus. Artwork remains owned by its respective rights holders.
 Begu's body was reshaped, given markings, fur and new resting poses in December 2026 (scripts/begu, World/Fur.ts), from Quaternius's CC0 husky above.
