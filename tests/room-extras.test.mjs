@@ -267,8 +267,8 @@ function creasesByName(geometry, radius, strength) {
     return colors;
 }
 
-test('crease shading is exactly what it was, and the weave is worked out once', async () => {
-    const { shadeCreases, bakeDune, wovenFabric } = load('DuneSofa.ts');
+test('crease shading is exactly what it was', async () => {
+    const { shadeCreases, bakeDune } = load('DuneSofa.ts');
     // The shipped sofa, and a crumpled sheet straddling the origin.
     const sofa = bakeDune((await geometryOnly('Dune/dune-sofa.glb')).scene);
     sofa.computeBoundingBox();
@@ -291,12 +291,6 @@ test('crease shading is exactly what it was, and the weave is worked out once', 
             `${name} has creases and flats`,
         );
     }
-    const [a, b] = [wovenFabric(), wovenFabric()];
-    for (const key of ['map', 'normalMap']) {
-        assert.notEqual(a[key], b[key], 'each caller sets its own repeat');
-        assert.equal(a[key].image.data, b[key].image.data, 'the same pixels');
-    }
-    assert.notEqual(a.map.image.data, a.normalMap.image.data);
 });
 
 test('the match board looks often only when something may change, and says the score', () => {
@@ -516,7 +510,7 @@ test('finding every record puts up a gold record and the Graduation Bear', async
     // The plush itself (not the shades' halo sprite).
     const bear = new THREE.Box3();
     reward.bear.traverse((o) => o.isMesh && bear.expandByObject(o, true));
-    assert.ok(Math.abs(bear.min.y - (-3015 + 965)) < 5, 'sits on the bench');
+    assert.ok(Math.abs(bear.min.y - (-3015 + 1420)) < 5, 'sits on the bench');
     const size = bear.getSize(new THREE.Vector3());
     assert.ok(Math.abs(size.y - 1150) < 5, 'plush sized (about 35 cm)');
     // The packed model's integer vertices are unpacked, so a click lands.

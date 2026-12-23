@@ -4,8 +4,12 @@
 //
 // 1. npm run build && npm run preview, open http://127.0.0.1:5181/?debug
 // 2. Paste this into the browser console and wait for the download.
-// 3. Convert: cwebp -q 82 -alpha_q 90 blueprint.png -o static/room/blueprint.webp
-//    (or sharp/Pillow with WebP quality 82).
+// 3. White lines in six strengths pack small (Python with Pillow):
+//      a = Image.open('blueprint.png').getchannel('A')
+//      for name, w in (('blueprint', 3000), ('blueprint-small', 1760)):
+//          x = a.resize((w, w * 5 // 12), Image.LANCZOS).point(lambda v: round(v / 51) * 51)
+//          Image.merge('RGBA', [x.point(lambda v: 255)] * 3 + [x]).save(
+//              f'static/room/{name}.webp', lossless=True, exact=True, quality=100, method=6)
 // Regenerate the image if the camera or furniture moves.
 //
 // Hidden lines are removed with a depth-only pass; floors, walls and the
@@ -66,9 +70,19 @@
             box.max.y < -2850 ||
             (size.y < 40 && box.max.y < -2400) ||
             Math.max(size.x, size.y, size.z) > 14000;
+        // The floor is one surface with its boards painted on: rule them.
+        const boards = new T.BufferGeometry();
+        if (o.name === 'Wood floor') {
+            const flip = matrix.clone().invert();
+            const ends = [];
+            for (let z = Math.ceil(box.min.z / 700) * 700; z < box.max.z; z += 700)
+                for (const x of [box.min.x, box.max.x])
+                    ends.push(new T.Vector3(x, box.max.y, z).applyMatrix4(flip));
+            boards.setFromPoints(ends);
+        }
         const mesh = new T.Mesh(geometry, depth);
         const lines = new T.LineSegments(
-            new T.EdgesGeometry(geometry, 28),
+            o.name === 'Wood floor' ? boards : new T.EdgesGeometry(geometry, 28),
             structure ? faint : strong,
         );
         for (const part of [mesh, lines]) {

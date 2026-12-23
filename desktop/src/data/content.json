@@ -108,10 +108,10 @@
             "role": "Solo, on open-source code",
             "featured": false,
             "summary": "A 3D model of my room, with a Mac that opens into this desktop, a husky who fetches, and a TV that follows FC Barcelona.",
-            "result": "The loading drawing appears in 2.6 seconds on a simulated slow phone, down from 25.",
+            "result": "In local tests, a first visit is ready in about 6 seconds instead of 11.",
             "problem": "A room full of furniture and lamps is a lot for a phone to draw, and the first version froze while it loaded.",
-            "work": "I traced the light from every lamp, the TV, the window and the sun in Blender and packed it into one 110 KB picture. The room blends that picture only when something changes, like a lamp being clicked or the sun going down, so the floor and walls no longer work out twelve lights for every pixel. The loading drawing now comes before the heavy 3D models, and the blankets and bean bags take a fifth of the time to shape.",
-            "outcome": "In local Lighthouse tests that copy a slow phone, the loading drawing appears in 2.6 seconds instead of 25, and the page freezes for about a second instead of ten. On an M4 MacBook each frame takes roughly 10 to 25% less time to draw, depending on where you look.",
+            "work": "I built the furniture in Blender with scripts, using scanned wood, cloth and leather. Then I traced the light from every lamp, the TV, the window and the sun separately, so the room only has to add them up when something changes, like a lamp being clicked or the sun going down. The loading drawing comes before the heavy 3D models, and the graphics code is prepared in parallel while it draws.",
+            "outcome": "On an M4 MacBook, the longest freeze on a first visit went from 7.3 seconds to 0.9. In local Lighthouse tests that copy a slow phone, the loading drawing appears in 2.7 seconds; in the first version it took 25.",
             "highlights": [
                 "Lighting and weather follow Bengaluru in real time",
                 "Eleven hidden records, a penalty game and a full word game",

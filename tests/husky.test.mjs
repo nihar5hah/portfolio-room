@@ -269,8 +269,9 @@ test('Begu roams, naps in his bed, eats, does rare tricks, loves being petted an
     dog.hop(false);
     assert.ok(dog.lying, 'music does not make him hop out of bed');
     dog.goodNight(false);
-    for (let t = 0; t < 3; t += 1 / 20) dog.update(1 / 20, false);
-    assert.ok(!dog.lying && !dog.asleep, 'up in the morning');
+    // He uncurls, then stands: about three seconds.
+    for (let t = 0; t < 4; t += 1 / 20) dog.update(1 / 20, false);
+    assert.ok(!dog.lying && !dog.asleep && !dog.down, 'up in the morning');
     // Chat still opens from his name label, once.
     dog.greet(camera, false);
     let opened = 0;
@@ -344,4 +345,83 @@ test('Begu fetches the kicked football and noses it back without crossing furnit
     // At Good Night he stays in bed.
     dog.goodNight(true);
     assert.equal(dog.fetch(ball, home), false);
+});
+
+/** His posed skin, in room units around the spot he stands on. */
+function posed(dog) {
+    dog.group.updateMatrixWorld(true);
+    const points = [];
+    dog.model.traverse((mesh) => {
+        if (!mesh.isSkinnedMesh) return;
+        mesh.skeleton.update();
+        const { count } = mesh.geometry.attributes.position;
+        const v = new THREE.Vector3();
+        for (let i = 0; i < count; i += 3) {
+            v.fromBufferAttribute(mesh.geometry.attributes.position, i);
+            mesh.boneTransform(i, v);
+            points.push(dog.group.worldToLocal(mesh.localToWorld(v)).clone());
+        }
+    });
+    return points;
+}
+
+test('Begu lies down, curls up in his bed and gets up again without a jump', async () => {
+    const { dog } = await loadDog();
+    dog.nav = {
+        heightAt: () => dog.floor,
+        free: () => true,
+        path: () => [],
+        clearance: () => 9999,
+    };
+    const dt = 1 / 30;
+    // Every frame of a routine: how far the fastest point of him moves.
+    let last = null;
+    const run = (seconds, until = () => false) => {
+        let fastest = 0;
+        for (let t = 0; t < seconds && !until(); t += dt) {
+            dog.update(dt, false);
+            const now = posed(dog);
+            if (last)
+                now.forEach((p, i) => {
+                    fastest = Math.max(fastest, p.distanceTo(last[i]));
+                });
+            last = now;
+        }
+        return fastest;
+    };
+    const low = () => Math.min(...last.map((p) => p.y));
+    dog.queue = [{ kind: 'lie', seconds: Infinity }];
+    assert.ok(run(3) < 230, 'down smoothly');
+    assert.equal(dog.current.getClip().name, 'Lie_Idle');
+    assert.ok(dog.lying && !dog.asleep && dog.down === 1);
+    assert.ok(dog.headPosition().y - dog.group.position.y > 700, 'head up');
+    assert.ok(low() > -80, `rests on the floor, not in it (${low()})`);
+    // Asleep: curled round his spot, small enough for his bed (0.65 m).
+    dog.step = { kind: 'lie', seconds: Infinity, sleep: true };
+    assert.ok(run(4) < 230, 'curls up smoothly');
+    assert.equal(dog.current.getClip().name, 'Sleep');
+    assert.ok(dog.asleep && dog.down === 2);
+    const size = new THREE.Box3().setFromPoints(last);
+    const middle = size.getCenter(new THREE.Vector3());
+    assert.ok(Math.hypot(middle.x, middle.z) < 60, 'in the middle of it');
+    const wide = size.getSize(new THREE.Vector3());
+    assert.ok(wide.x < 0.65 * 3300 && wide.z < 0.65 * 3300, 'fits his bed');
+    assert.ok(size.max.y < 800 && low() > -80, 'flat out on it');
+    // Woken, he gets up; changing his mind halfway, he goes back down.
+    dog.step = { kind: 'rise' };
+    assert.ok(run(0.6) < 230);
+    assert.ok(dog.down > 1 && dog.down < 2);
+    dog.step = { kind: 'lie', seconds: Infinity, sleep: true };
+    assert.ok(run(1.5) < 230, 'turns round halfway without a jump');
+    assert.equal(dog.down, 2);
+    dog.step = { kind: 'rise' };
+    assert.ok(run(5, () => !dog.lying) < 230, 'gets up smoothly');
+    assert.equal(dog.down, 0);
+    // The shadow under him: narrow standing, round and dark curled up.
+    const standing = dog.contact();
+    dog.down = 2;
+    const curled = dog.contact();
+    assert.ok(standing.width < standing.length / 2);
+    assert.equal(curled.width, curled.length);
+    assert.ok(curled.dark > standing.dark);
 });

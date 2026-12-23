@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DESK_Z } from './Layout';
 import type NavGrid from './NavGrid';
 import type { Point } from './NavGrid';
+import { groom } from './Fur';
+import Paws from './Paws';
+import type { Tier } from '../Utils/Quality';
 
 /** Places in the room Begu has opinions about (room units, XZ). */
 export interface Spots {
@@ -75,11 +77,12 @@ const WALK = 1300;
 const GALLOP = 4000;
 /** Body centre sits this far behind the model origin's +Z (nose at +1128). */
 const CENTRE = 272;
-/**
- * Lying down (the Death clip) rolls him onto his side, about 830 units to
- * his left: shift the model back as he lies, so he stays on his bed.
- */
-const LIE_SHIFT = -830;
+/** Lying down: up, down on his elbows, or curled up; and the way there. */
+const POSTURES = [
+    { into: '', stay: '' },
+    { into: 'Lie', stay: 'Lie_Idle' },
+    { into: 'Curl', stay: 'Sleep' },
+] as const;
 
 /** The ball rides this far ahead of his body centre while he noses it. */
 const NOSE = 1200;
@@ -128,6 +131,7 @@ export default class Husky {
     petting = 0;
     pets: number[] = [];
     wag = 0;
+    blinks = 1;
     lastRare = -60;
     cooldowns: Record<string, number> = {};
     tail: THREE.Object3D[] = [];
@@ -137,8 +141,11 @@ export default class Husky {
     /** Tail and ear angles added last frame, undone before the clips run. */
     extra = { tail: 0, ears: 0 };
     model: THREE.Object3D;
-    baseX = 0;
-    /** 0 standing, 1 lying on his side (eases the lying shift). */
+    /**
+     * How far down he is: 0 standing, 1 on his elbows, 2 curled up, and
+     * anything between while he gets there (seconds into the clip / its
+     * length).
+     */
     down = 0;
 
     constructor(model: {
@@ -156,34 +163,12 @@ export default class Husky {
             -bounds.min.y * scale,
             -CENTRE,
         );
-        this.baseX = model.scene.position.x;
         model.scene.updateMatrixWorld(true);
         model.scene.traverse((part) => {
             if (!(part instanceof THREE.Mesh)) return;
-            // Smooth shading without changing the authored vertices or skin weights.
-            part.geometry.deleteAttribute('normal');
-            part.geometry = mergeVertices(part.geometry);
-            part.geometry.computeVertexNormals();
             part.castShadow = true;
             part.receiveShadow = true;
             part.frustumCulled = false;
-            const materials = Array.isArray(part.material)
-                ? part.material
-                : [part.material];
-            materials.forEach((m: THREE.MeshStandardMaterial) => {
-                m.metalness = 0;
-                m.roughness = 0.95;
-                m.userData.linearColor = true;
-                const coat: Record<string, string> = {
-                    Material: '#343c48',
-                    'Material.001': '#e1e6ed',
-                    'Material.003': '#83bfdc',
-                    'Material.006': '#252c35',
-                    'Material.002': '#11151c',
-                };
-                if (coat[m.name])
-                    m.color.set(coat[m.name]).convertSRGBToLinear();
-            });
         });
         const bone = (name: string) =>
             model.scene.getObjectByName(
@@ -210,6 +195,18 @@ export default class Husky {
         this.play('Idle_2');
         this.mixer.update(0);
     }
+
+    /** His coat, at a quality tier; again whenever the tier changes. */
+    groom(tier: Tier) {
+        this.lids = groom(this.model, tier);
+        // The shadow under each paw; a low tier has the broad one alone.
+        if (tier !== 'low') this.paws ??= new Paws(this.group, this.model);
+        if (this.paws) this.paws.mesh.visible = tier !== 'low';
+    }
+
+    /** How far his eyes are shut, 0 to 1; set by his coat. */
+    lids = { value: 0 };
+    paws: Paws | null = null;
 
     play(name: string, once = false, speed = 1) {
         const next = this.actions[name];
@@ -257,6 +254,8 @@ export default class Husky {
             camera.z - this.group.position.z,
         );
         this.greeting = reducedMotion ? 0.01 : 2.6;
+        // Lying down, he gets up first (see update).
+        if (this.down && !reducedMotion) return;
         this.play(reducedMotion ? 'Idle_2' : 'Jump_ToIdle', !reducedMotion);
     }
 
@@ -392,6 +391,20 @@ export default class Husky {
             used('nap');
             return this.goToBed(25 + this.random() * 20);
         }
+        if (r < 0.32 && ready('rest', 60)) {
+            // Lie down where he is for a while, head up, watching the room.
+            const { x, z } = this.group.position;
+            if (nav.clearance(x, z) > 1100) {
+                used('rest');
+                this.queue.push(
+                    { kind: 'mood', mood: 'idle' },
+                    { kind: 'lie', seconds: 12 + this.random() * 10 },
+                    { kind: 'rise' },
+                    { kind: 'pose', clip: 'Idle_2', seconds: 1.5 },
+                );
+                return;
+            }
+        }
         if (r < 0.4) {
             // Stand about: look around or sniff the floor.
             this.queue.push(
@@ -470,8 +483,10 @@ export default class Husky {
             { kind: 'walk', to: bed },
             // A turn on the spot before settling, as dogs do.
             { kind: 'spin', turns: 1 },
+            // Curled up from here, his face is to the room.
+            { kind: 'face', at: { x: bed.x - 7e4, z: bed.z - 7e4 } },
             { kind: 'mood', mood: seconds === Infinity ? 'asleep' : 'napping' },
-            { kind: 'lie', seconds, sleep: true, speed: 0.55 },
+            { kind: 'lie', seconds, sleep: true },
         );
         if (seconds !== Infinity)
             this.queue.push(
@@ -553,7 +568,7 @@ export default class Husky {
     playDead() {
         this.queue.push(
             { kind: 'mood', mood: 'playing' },
-            { kind: 'lie', seconds: 2.8, speed: 1.2 },
+            { kind: 'lie', seconds: 2.8, speed: 1.6 },
             { kind: 'pose', clip: 'Jump_ToIdle', seconds: 1.3, once: true },
             { kind: 'mood', mood: 'idle' },
         );
@@ -671,6 +686,54 @@ export default class Husky {
         return false;
     }
 
+    /**
+     * Lie down, curl up or get up, a clip at a time and from wherever he is
+     * (getting up is lying down backwards, even halfway). True once there.
+     */
+    settle(to: 0 | 1 | 2, dt: number, speed = 1) {
+        if (this.down === to) {
+            if (to) this.play(POSTURES[to].stay);
+            return true;
+        }
+        const way = Math.sign(to - this.down);
+        const level =
+            way > 0 ? Math.floor(this.down) : Math.ceil(this.down) - 1;
+        const { into } = POSTURES[level + 1];
+        const action = this.actions[into];
+        if (!action) {
+            this.down = to;
+            return true;
+        }
+        if (this.current !== action) this.play(into, true);
+        const length = action.getClip().duration;
+        // One clip hands over to the next at a whole number, no further.
+        const next = this.down + (way * dt * speed) / length;
+        this.down = Math.min(level + 1, Math.max(level, next));
+        // Held here: the clip shows exactly how far down he is.
+        action.setEffectiveTimeScale(0);
+        action.time = (this.down - level) * length;
+        return false;
+    }
+
+    /**
+     * The soft shadow under him (room units): how wide and long, how far
+     * ahead of his middle, and how dark. Narrow and faint between a
+     * standing dog's paws, round and dark under a curled one.
+     */
+    contact() {
+        const at = [
+            [800, 1950, -185, this.paws?.mesh.visible ? 0.45 : 0.8],
+            [1050, 2150, -190, 0.9],
+            [1800, 1800, 0, 1],
+        ];
+        const i = Math.min(1, Math.floor(this.down));
+        const t = this.down - i;
+        const [width, length, ahead, dark] = at[i].map(
+            (v, k) => v + (at[i + 1][k] - v) * t,
+        );
+        return { width, length, ahead, dark };
+    }
+
     /** Advance the current step; true when it is finished. */
     run(step: Step, dt: number): boolean {
         this.stepTime += dt;
@@ -740,24 +803,21 @@ export default class Husky {
                 this.group.rotation.y = wrap(this.group.rotation.y + rate * dt);
                 return this.stepTime * rate >= step.turns * Math.PI * 2;
             }
-            case 'lie':
-                if (this.stepTime <= dt) {
-                    this.play('Death', true, step.speed ?? 0.6);
-                    this.lying = true;
-                }
-                this.asleep = !!step.sleep && this.stepTime > 1.8;
+            case 'lie': {
+                this.lying = true;
+                const there = this.settle(
+                    step.sleep ? 2 : 1,
+                    dt,
+                    step.speed ?? 1,
+                );
+                this.asleep = !!step.sleep && there;
                 return this.stepTime >= step.seconds;
+            }
             case 'rise':
-                if (!this.lying) return true;
-                if (this.stepTime <= dt) {
-                    this.asleep = false;
-                    this.play('Death', true, -0.9);
-                }
-                if (this.stepTime >= 1.2) {
-                    this.lying = false;
-                    return true;
-                }
-                return false;
+                this.asleep = false;
+                if (this.lying && !this.settle(0, dt, 1.15)) return false;
+                this.lying = false;
+                return true;
         }
     }
 
@@ -767,11 +827,13 @@ export default class Husky {
         if (this.greeting > 0) {
             this.greeting -= reducedMotion ? 1 : dt;
             if (!reducedMotion) {
+                if (this.down && this.settle(0, dt, 2.2)) this.play('Idle_2');
                 this.animate(dt);
             }
             if (this.greeting <= 0) {
                 this.greeting = 0;
                 this.lying = this.asleep = false;
+                this.down = 0;
                 this.play('Idle_2');
                 return true;
             }
@@ -850,10 +912,6 @@ export default class Husky {
         );
         this.ears.forEach((ear) => ear.rotateX(this.extra.ears));
         this.mixer.update(dt);
-        // Keep him centred while he rolls onto his side, and back.
-        const lying = this.lying && !(this.step?.kind === 'rise');
-        this.down += ((lying ? 1 : 0) - this.down) * Math.min(1, dt * 2.2);
-        this.model.position.x = this.baseX + LIE_SHIFT * this.down;
         if (this.nav) {
             // Step up onto rugs and his bed, down onto the boards.
             const target = this.nav.heightAt(
@@ -863,6 +921,12 @@ export default class Husky {
             this.y += (target - this.y) * Math.min(1, dt * 10);
             this.group.position.y = this.y;
         }
+        // A blink every few seconds; shut while he sleeps.
+        const blink = this.blinks % 4.3 < 0.16 || this.blinks % 11.7 < 0.16;
+        this.blinks += dt;
+        this.lids.value +=
+            ((this.asleep || blink ? 1 : 0) - this.lids.value) *
+            Math.min(1, dt * (this.asleep ? 3 : 25));
         this.petting = Math.max(0, this.petting - dt);
         // Happy tail: a quick wag while petted, a lazy one when moving.
         const happy = this.petting > 0 ? (this.lying ? 0.45 : 1) : 0;
@@ -876,5 +940,6 @@ export default class Husky {
         // Ears back while petted.
         this.extra.ears = 0.5 * happy;
         this.ears.forEach((ear) => ear.rotateX(-this.extra.ears));
+        this.paws?.update(this.nav);
     }
 }

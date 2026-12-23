@@ -29,11 +29,17 @@ const sources: Resource[] = [
         path: 'room/graduation-rug.webp',
     },
     { name: 'barcaCrest', type: 'texture', path: 'room/fc-barcelona.svg' },
-    // The room's traced light (World/BakedLight.ts) and its floorboards.
+    // The room's traced light (World/BakedLight.ts).
     {
-        name: 'lightAtlas',
+        name: 'lightRoom',
         type: 'texture',
-        path: 'room/light-atlas.webp',
+        path: 'room/light-room.webp',
+        optional: true,
+    },
+    {
+        name: 'lightThings',
+        type: 'texture',
+        path: 'room/light-things.webp',
         optional: true,
     },
     {
@@ -42,6 +48,39 @@ const sources: Resource[] = [
         path: 'room/floor-walnut.webp',
         optional: true,
     },
+    // Scanned wood, cloth and leather (scripts/assets/textures.py).
+    ...[
+        'books-color',
+        'walnut-color',
+        'walnut-normal',
+        'boards-normal',
+        'boards-rough',
+        'plaster-normal',
+        'leather-color',
+        'leather-normal',
+        'linen-color',
+        'linen-normal',
+        'wool-color',
+        'wool-normal',
+        'teddy-color',
+        'teddy-normal',
+        'terry-color',
+        'terry-normal',
+    ].map(
+        (name): Resource => ({
+            name,
+            type: 'texture',
+            path: `room/materials/${name}.webp`,
+            optional: true,
+        }),
+    ),
+    // Everything built for the room (scripts/assets), and three scans.
+    {
+        name: 'furniture',
+        type: 'gltfModel',
+        path: 'models/Room/furniture.glb',
+    },
+    { name: 'scans', type: 'gltfModel', path: 'models/Room/scans.glb' },
     {
         name: 'macbookModel',
         type: 'gltfModel',
@@ -65,7 +104,6 @@ const sources: Resource[] = [
         path: 'models/Room/room-props.glb',
     },
     { name: 'ps5Model', type: 'gltfModel', path: 'models/PS5/ps5.glb' },
-    { name: 'chairModel', type: 'gltfModel', path: 'models/Chair/embody.glb' },
     {
         name: 'footballModel',
         type: 'gltfModel',
@@ -75,21 +113,6 @@ const sources: Resource[] = [
         name: 'dualSenseModel',
         type: 'gltfModel',
         path: 'models/PS5/dualsense.glb',
-    },
-    {
-        name: 'duneFabricBump',
-        type: 'texture',
-        path: 'models/Dune/fabric-bump.webp',
-    },
-    {
-        name: 'decorModel',
-        type: 'gltfModel',
-        path: 'models/Decor/coffee.glb',
-    },
-    {
-        name: 'decorTexture',
-        type: 'texture',
-        path: 'models/Decor/coffee.jpg',
     },
 ];
 

@@ -24,8 +24,8 @@ function beckonGlow() {
         ctx.fillRect(0, 0, 128, 128);
     }
     const glow = new THREE.Mesh(
-        // Wider than the laptop, which covers the brightest middle.
-        new THREE.PlaneGeometry(4900, 3600),
+        // A sliver past the laptop all round, and all of it on the desk.
+        new THREE.PlaneGeometry(3500, 2380),
         new THREE.MeshBasicMaterial({
             map: new THREE.CanvasTexture(canvas),
             transparent: true,
@@ -111,8 +111,13 @@ export default class Computer {
                 : [part.material];
             materials.forEach((material) => {
                 material.userData.linearColor = true;
+                // See-through and two-sided, three.js draws it twice and works
+                // out its shader again each time, every frame.
+                if (material.transparent) material.side = THREE.FrontSide;
                 if (ALUMINUM_MATERIALS.has(material.name)) {
-                    material.color.set('#282a2d').convertSRGBToLinear();
+                    material.color.set('#3b3e42').convertSRGBToLinear();
+                    material.metalness = 0.85;
+                    material.roughness = 0.36;
                 }
             });
         });
@@ -182,8 +187,8 @@ export default class Computer {
             // Breathes like a sleeping Mac's light; steady for reduced motion.
             const seconds = (this.app.time.elapsed ?? 0) / 1000;
             this.glow.material.opacity = this.app.reducedMotion.matches
-                ? 0.6
-                : 0.35 + 0.5 * (0.5 + 0.5 * Math.sin(seconds * 2.1));
+                ? 0.14
+                : 0.06 + 0.16 * (0.5 + 0.5 * Math.sin(seconds * 2.1));
             this.glow.visible = target !== 'loading';
         }
         // Camera state starts the animation; distance must not limit its endpoint.

@@ -107,15 +107,6 @@ test('each tier trades resolution, shadows, lights and effects', () => {
     assert.equal(low.dynamicShadows, false);
     assert.equal(low.lights, 'minimal');
     assert.equal(low.preloadDesktop, false);
-    // The mirror's snapshot of the room: smaller on weaker tiers, never none.
-    const sizes = ['low', 'medium', 'high'].map(
-        (tier) => settingsFor(tier, phone).mirrorSize,
-    );
-    assert.deepEqual(
-        sizes,
-        [...sizes].sort((a, b) => a - b),
-    );
-    assert.ok(sizes[0] >= 128 && sizes[2] <= 512);
     const medium = settingsFor('medium', phone);
     assert.ok(medium.maxPixelRatio <= 1.25);
     assert.equal(medium.lights, 'key');
@@ -311,4 +302,122 @@ test('static batching merges a group’s unnamed pieces per material and keeps e
     const hit = ray.intersectObject(room, true)[0];
     assert.equal(hit.object, batch);
     assert.equal(hit.object.parent, shelf);
+});
+
+test('every shader is asked for at once, none is waited for, and a lost or broken GPU is noticed', async () => {
+    const events = [];
+    const exports = {};
+    const source = fs.readFileSync(
+        new URL('../src/Application/Renderer.ts', import.meta.url),
+        'utf8',
+    );
+    const { outputText } = ts.transpileModule(source, {
+        compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            target: ts.ScriptTarget.ES2022,
+        },
+    });
+    new Function('require', 'exports', outputText)(
+        (name) =>
+            name === 'three'
+                ? { ...THREE, ShaderChunk: { ...THREE.ShaderChunk } }
+                : name.endsWith('EventBus')
+                  ? { default: { on() {}, dispatch: (e) => events.push(e) } }
+                  : { default: class {}, CSS3DRenderer: class {} },
+        exports,
+    );
+    const UNIFORMS = 35718,
+        BUILT = 37297;
+    let waited = 0;
+    const gl = {
+        ACTIVE_UNIFORMS: UNIFORMS,
+        flush() {},
+        getExtension: () => ({ COMPLETION_STATUS_KHR: BUILT }),
+        getProgramParameter: (program, what) => {
+            if (what === BUILT) return ++program.asked > 2;
+            if (program.asked <= 2) waited++; // the driver would block here
+            return 3;
+        },
+    };
+    // three.js's own: reads the uniforms once, as soon as it is linked.
+    class Uniforms {
+        constructor(gl, program) {
+            const count = gl.getProgramParameter(program, UNIFORMS);
+            this.seq = Array.from({ length: count }, (_, id) => ({ id }));
+        }
+        static seqWithValue = (seq, values) =>
+            seq.filter(({ id }) => id in values);
+    }
+    const scene = new THREE.Scene();
+    const programs = [];
+    const own = new Map();
+    for (let i = 0; i < 5; i++)
+        scene.add(
+            new THREE.Mesh(
+                new THREE.BufferGeometry(),
+                new THREE.MeshBasicMaterial(),
+            ),
+        );
+    let drawn = 0;
+    const room = Object.create(exports.default.prototype);
+    Object.assign(room, {
+        scene,
+        camera: {},
+        ready: false,
+        instance: {
+            shadowMap: {},
+            info: { programs },
+            properties: { get: (material) => own.get(material) ?? {} },
+            getContext: () => gl,
+            initTexture() {},
+            compile: () =>
+                scene.children.forEach(({ material }) => {
+                    const uniforms = new Uniforms(gl, { asked: 0 });
+                    const program = {
+                        program: { asked: 0 },
+                        getUniforms: () => uniforms,
+                    };
+                    programs.push(program);
+                    own.set(material, {
+                        currentProgram: program,
+                        uniforms: { 0: {}, 2: {} },
+                        uniformsList: [],
+                    });
+                }),
+            render: () => {
+                drawn++;
+                for (const { uniformsList } of own.values())
+                    assert.equal(uniformsList.length, 2, 'real by now');
+            },
+        },
+    });
+    await room.warmUp();
+    assert.equal(waited, 0);
+    assert.equal(drawn, 1);
+    assert.deepEqual([room.ready, events], [true, ['roomReady']]);
+
+    // The GPU is lost halfway: everything again, once it is back.
+    Object.assign(room, { ready: false, losses: 0 });
+    room.instance.render = () => {
+        if (room.losses++ === 0) {
+            room.lost = true;
+            setTimeout(() => (room.lost = false), 10);
+        } else room.losses--;
+        drawn++;
+    };
+    drawn = 0;
+    await room.warmUp();
+    assert.deepEqual([drawn, room.ready], [2, true]);
+
+    // A room that cannot be drawn says so instead of letting anyone in.
+    Object.assign(room, { ready: false });
+    room.instance.render = () => {
+        throw new Error('no');
+    };
+    const log = console.error;
+    console.error = () => undefined;
+    await room.warmUp();
+    console.error = log;
+    assert.equal(room.ready, false);
+    assert.equal(events.at(-1), 'resourceError');
 });

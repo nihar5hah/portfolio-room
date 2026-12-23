@@ -6,7 +6,7 @@ import { dequantize } from '../Utils/Dequantize';
 
 /**
  * The reward for finding every hidden record sleeve: a framed gold record
- * goes up on the wall beside the clock, and the Graduation-era Dropout
+ * goes up beside the clock, where the framed plan was, and the Graduation-era Dropout
  * Bear turns up on the window bench beside the Graduation rug.
  * Both appear only once the count is complete (and stay for returning
  * visitors, whose finds are saved). The gold record shuffles everything;
@@ -128,6 +128,11 @@ export function goldRecord(found: number) {
     ]);
     plate.position.set(0, -840, 116);
     plaque.add(plate);
+    // As big as the framed plan it replaces: the wall behind that is unlit.
+    for (const part of plaque.children) {
+        part.position.multiplyScalar(1.24);
+        part.scale.multiplyScalar(1.24);
+    }
     return shaded(plaque);
 }
 
@@ -258,6 +263,8 @@ export default class RecordsReward {
             bear: THREE.Object3D | null,
         ) => void,
         public loader: Pick<GLTFLoader, 'load'> | null = null,
+        /** Gives what arrives late the room's light. */
+        public light: (thing: THREE.Object3D) => void = () => undefined,
     ) {
         // Returning visitors who already found them all: just there.
         if (total > 0 && found >= total) this.show(total, false);
@@ -272,7 +279,10 @@ export default class RecordsReward {
     show(total: number, animate: boolean) {
         this.complete = true;
         this.plaque = goldRecord(total);
-        this.plaque.position.set(7700, 2250, BACK + 4);
+        // It takes the place of the framed plan of the room.
+        this.plaque.position.set(7600, FLOOR + 5810, BACK + 4);
+        const plan = this.room.getObjectByName('Framed print');
+        if (plan) plan.visible = false;
         // The room converts every material's colour to linear once, at load
         // (World.ts); these arrive later, so they convert themselves.
         const converted = new Set<THREE.Material>();
@@ -285,9 +295,11 @@ export default class RecordsReward {
                         !converted.has(material)
                     ) {
                         material.color.convertSRGBToLinear();
+                        material.userData.linearColor = true;
                         converted.add(material);
                     }
             });
+        this.light(this.plaque);
         this.room.add(this.plaque);
         this.age = animate ? 0 : Infinity;
         this.pose(animate ? 0 : 1);
@@ -303,11 +315,12 @@ export default class RecordsReward {
     showBear(model: THREE.Object3D, animate: boolean) {
         this.bear = graduationBear(model);
         // On the window bench's cushion, turned to the room.
-        this.bear.position.set(-16900, FLOOR + 965, 5700);
+        this.bear.position.set(-16900, FLOOR + 1420, 5700);
         this.bear.rotation.y = Math.PI / 2 - 0.3;
         // Before the glow: the room may swap his materials for simpler ones.
         this.onShow(null, this.bear);
         this.glow = shadesGlow(this.bear);
+        this.light(this.bear);
         this.room.add(this.bear);
         this.bearAge = animate ? 0 : Infinity;
         this.poseBear(animate ? 0 : 1);

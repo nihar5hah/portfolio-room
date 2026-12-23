@@ -423,8 +423,8 @@ test('until the Mac is first opened, the desk glows and its label pulses; after,
     }
     assert.ok(opacities.size > 2, 'it breathes');
     assert.ok(
-        [...opacities].every((o) => o >= 0.3 && o <= 0.9),
-        'softly',
+        [...opacities].every((o) => o >= 0.05 && o <= 0.25),
+        'so softly it could be the lid letting light out',
     );
     first.app.reducedMotion.matches = true;
     first.computer.update();

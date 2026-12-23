@@ -87,6 +87,11 @@ export default class World {
                         }));
                     },
                     this.resources.loaders.gltfLoader,
+                    (thing) =>
+                        thing.traverse((part) => {
+                            if (part instanceof THREE.Mesh)
+                                this.environment.baked?.apply(part, 'air');
+                        }),
                 );
                 bus.on('recordsComplete', () =>
                     this.decor?.husky.hop(
@@ -119,6 +124,8 @@ export default class World {
                     converted.add(material);
                 }
             });
+            // Everything is in the room: hand it its traced light.
+            this.environment.baked?.furnish(this.scene);
             // Draw calls: merge each group's unnamed static pieces that share
             // a material (Utils/StaticBatch.ts). After everything that reads
             // the original pieces (Begu's floor plan, click targets) is built.
@@ -140,14 +147,9 @@ export default class World {
                 );
             if (quality.tier === 'low') shrinkTextures(this.scene, 512);
             this.applyQuality(quality.settings, true);
-            // Every shader and texture, before the visitor walks in, then
-            // the mirror's first snapshot with the same ones.
+            // Every shader and texture, before the visitor walks in.
             this.environment.lighting();
-            this.application.renderer.warmUp();
-            this.environment.mirrorDue = 1;
-            this.environment.updateMirror();
-            // And another once the album covers have come in.
-            this.environment.mirrorDue = performance.now() + 3000;
+            void this.application.renderer.warmUp();
             // const hb = new Hitboxes();
             // this.cursor = new Cursor();
         });
@@ -163,6 +165,7 @@ export default class World {
      */
     applyQuality(settings: QualitySettings, initial = false) {
         this.environment?.applyQuality(settings, initial);
+        this.decor?.husky.groom(settings.tier);
         if (!initial && settings.tier !== 'high')
             trimShadowCasters(this.scene, settings.tier === 'low' ? 260 : 160);
         // Begu and the ball cast real shadows only where the shadow map is

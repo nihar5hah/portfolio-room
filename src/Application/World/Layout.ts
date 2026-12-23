@@ -74,7 +74,7 @@ export const DUNE_POSES: Record<
     '0-1': { from: '0-2' },
 };
 /** Muted navy wool, tinting the model's fabric. */
-export const DUNE_COLOR = '#42546b';
+export const DUNE_COLOR = '#566a88';
 
 /** The Graduation rug furnishes the window nook, beside the reading bench. */
 export const RUG_AT = { x: -11500, z: 6200 };

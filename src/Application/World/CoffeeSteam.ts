@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import Application from '../Application';
-import { DESK_Z } from './Layout';
 import Resources from '../Utils/Resources';
 import Time from '../Utils/Time';
 
@@ -49,7 +48,7 @@ export default class CoffeeSteam {
             this.model.material,
         );
 
-        this.model.mesh.position.copy(new THREE.Vector3(1670, 200, 900 + DESK_Z));
+        this.model.mesh.position.copy(new THREE.Vector3(1480, 190, -4080));
 
         this.scene.add(this.model.mesh);
     }
@@ -57,5 +56,10 @@ export default class CoffeeSteam {
     update() {
         if (!this.application.reducedMotion.matches)
             this.model.material.uniforms.uTime.value = this.time.elapsed;
+        // Steam only shows where light catches it.
+        const asleep = this.application.world?.environment?.sleep ?? 0;
+        this.model.material.uniforms.uColor.value
+            .set(this.model.color)
+            .multiplyScalar(1 - 0.92 * asleep);
     }
 }

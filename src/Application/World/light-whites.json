@@ -1,0 +1,14 @@
+{
+    "ceiling": 0.7979,
+    "floorLamp": 1.91,
+    "deskLamp": 0.9276,
+    "picture": 2.124,
+    "glow": 3.892,
+    "bedside": 0.58,
+    "tv": 1.199,
+    "neon": 0.176,
+    "sky": 3.868,
+    "sunLow": 1.402,
+    "sunMid": 1.23,
+    "fill": 1.0
+}

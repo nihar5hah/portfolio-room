@@ -12,7 +12,7 @@ Window side:
 - **Blue bean bag**, dragged close to the pit and twisted ~18° off the screen,
   left uncovered (the oversized throw was removed).
 - **Side table** (Poly Haven), set crooked, with a half-drunk coffee and the
-  succulent (Poly Haven); a pile of hardbacks on the floor beside it, one slid off.
+  succulent (Poly Haven), and a globe lamp; a stack of hardbacks on its lower shelf.
 
 Bed side:
 
@@ -26,25 +26,16 @@ Bed side:
 On the Dune's front row: a garnet pillow, tossed. Only the bean bag's pillow
 keeps the scanned zigzag, so the pattern isn't repeated.
 
-The bean bags are matte brushed canvas (roughness 1, low sheen, reflections
-at 30%), not the earlier glossy satin.
+The bean bags are matte canvas, not the earlier glossy satin.
 
 ## How it is built
 
-- `beanBagGeometry(seed, size)`: a closed lat-long shell with shared seam
-  vertices, shaped into a slouch: heavy fill pooled low, a backrest pushed up
-  behind an off-centre seat hollow, folds bunched around the base and radiating
-  from the hollow, six panel seams pulled in, and a slight lean. The seed varies
-  every bag. Crease shading and the sofa's woven fabric (`DuneSofa.ts`) at a
-  tight canvas scale.
-- `throwBlanket(supports, …)`: a cloth grid dropped over the listed supports by
-  raycasting, limited to a steep fall off edges (as a blanket hangs), softened,
-  then rumpled upward only (so nothing pokes through). Stripes are multiplied
-  into the crease shading.
+- The bean bags, the folded throw, the mug and the globe lamp are Blender models
+  (`scripts/assets/pieces/lounge.py`, `reading.py`, `desk_props.py`), in the
+  materials of `scripts/assets/materials.json`.
 - `rest(object, supports, …)`: drops an object until its footprint touches the
   highest surface below; with `soft`, until its middle settles into a cushion.
   Mugs, plants, books, pillows and shoes are all placed this way.
-- Mugs and books are small procedural meshes.
 - The Spezials are a CC BY 4.0 photoscan (Tigertigertiger, Sketchfab) of the red
   and gum colourway. Its base-colour texture was recoloured to Night Indigo /
   Cream White (IF7087): each texel is classed softly as suede, white leather,

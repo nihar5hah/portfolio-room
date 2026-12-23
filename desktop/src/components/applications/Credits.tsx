@@ -78,8 +78,13 @@ function Credits(props: WindowAppProps) {
                         table and succulent (James Ray Cock), throw pillows
                         (Serhii Khromov), the pit’s concrete-and-oak coffee
                         table (Amin), the potted plants (Rico Cilliers), the
-                        ceiling fan (Ulan Cabanilla) and the floorboards
-                        (Dimitrios Savva), CC0 scans with smaller textures.{' '}
+                        ceiling fan (Ulan Cabanilla), the leather lounge chair
+                        (Kuutti Siitonen), the books and vase (James Ray Cock)
+                        and the floorboards (Dimitrios Savva). The wood, cloth,
+                        leather and plaster on the furniture built for this room
+                        are theirs too (Jenelle van Heerden, Rob Tuytel,
+                        colormass, Rico Cilliers, Amal Kumar). All CC0, with
+                        smaller textures.{' '}
                         <a
                             href="https://polyhaven.com/models"
                             target="_blank"

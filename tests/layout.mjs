@@ -5,6 +5,7 @@ import * as THREE from 'three';
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
 const cache = new Map();
+const json = (text) => ({ default: JSON.parse(text) });
 const load = (file) => {
     if (cache.has(file)) return cache.get(file);
     const exports = {};
@@ -23,9 +24,22 @@ const load = (file) => {
         (name) =>
             name === 'three'
                 ? THREE
-                : name.startsWith('./')
-                  ? load(`${name.slice(2)}.ts`)
-                  : require(name),
+                : name.endsWith('.json')
+                  ? json(
+                        fs.readFileSync(
+                            new URL(
+                                name,
+                                new URL(
+                                    '../src/Application/World/',
+                                    import.meta.url,
+                                ),
+                            ),
+                            'utf8',
+                        ),
+                    )
+                  : name.startsWith('./')
+                    ? load(`${name.slice(2)}.ts`)
+                    : require(name),
         exports,
     );
     return exports;

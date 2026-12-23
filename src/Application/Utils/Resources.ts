@@ -97,6 +97,12 @@ export default class Resources extends EventEmitter {
                         // optimize-models.mjs); raycasts, bounds and the
                         // floor plan need plain floats (Utils/Dequantize.ts).
                         dequantize(file.scene);
+                        // glTF colours are linear already (World.ts).
+                        file.scene.traverse((part) => {
+                            const { material } = part as THREE.Mesh;
+                            for (const m of [material ?? []].flat())
+                                m.userData.linearColor = true;
+                        });
                         this.sourceLoaded(source, file);
                     },
                     undefined,

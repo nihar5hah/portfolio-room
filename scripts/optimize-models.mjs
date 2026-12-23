@@ -53,6 +53,10 @@ export const PLAN = {
         texture: 512,
         floatPositions: true,
     },
+    // The furniture (scripts/assets/build.py): already as light as it should be.
+    // Its maps come from the site, so nothing in the file seems to use its UVs.
+    'Room/furniture.glb': { keepAttributes: true, filter: true },
+    'Room/scans.glb': { texture: 1024, keepAttributes: true, filter: true },
     'Lounge/lounge-props.glb': {
         ratio: 0.6,
         error: 0.0008,
@@ -65,7 +69,6 @@ export const PLAN = {
         texture: 512,
         floatPositions: true,
     },
-    'Chair/embody.glb': { ratio: 0.5, error: 0.0008, floatPositions: true },
     'Begu/husky.glb': { resample: true, floatPositions: true },
     'Bear/dropout-bear.glb': { ratio: 0.7, error: 0.0006 },
     // A palm-sized ball: 1024² colour and normal maps were 11 MB of GPU
@@ -97,7 +100,8 @@ for (const [file, plan] of Object.entries(PLAN)) {
     const path = `${dir}/${file}`;
     const doc = await io.read(path);
     const before = count(doc);
-    const steps = [dedup(), prune()];
+    const tidy = () => prune({ keepAttributes: !!plan.keepAttributes });
+    const steps = [dedup(), tidy()];
     if (plan.resample) steps.push(resample());
     steps.push(weld());
     if (plan.ratio)
@@ -118,7 +122,7 @@ for (const [file, plan] of Object.entries(PLAN)) {
             }),
         );
     steps.push(
-        prune(),
+        tidy(),
         reorder({ encoder: MeshoptEncoder }),
         quantize(
             plan.floatPositions
@@ -133,7 +137,9 @@ for (const [file, plan] of Object.entries(PLAN)) {
     doc.createExtension(EXTMeshoptCompression)
         .setRequired(true)
         .setEncoderOptions({
-            method: EXTMeshoptCompression.EncoderMethod.QUANTIZE,
+            method: EXTMeshoptCompression.EncoderMethod[
+                plan.filter ? 'FILTER' : 'QUANTIZE'
+            ],
         });
     await io.write(path, doc);
     console.log(file, before, '→', count(doc), 'triangles');

@@ -24,13 +24,17 @@ export const drafted = (loaded: number, toLoad: number, lazy: number) =>
         : Math.min(1, Math.max(0, (loaded - lazy) / (toLoad - lazy)));
 
 const DRAW_SECONDS = 1.6;
+/** How much is drawn once everything is here but the room is not built. */
+const BUILDING = 0.9;
 
 export default function LoadingScreen() {
     const app = useRef(new Application()).current;
     const lazy = app.resources.lazySources?.size ?? 0;
-    const [target, setTarget] = useState(() =>
+    const [arrived, setArrived] = useState(() =>
         drafted(app.resources.loaded, app.resources.toLoad, lazy),
     );
+    const [ready, setReady] = useState(() => !!app.renderer?.ready);
+    const target = ready ? arrived : Math.min(arrived, BUILDING);
     const [shown, setShown] = useState(0);
     const position = useRef(0);
     const [failed, setFailed] = useState(() => app.resources.failed);
@@ -49,8 +53,13 @@ export default function LoadingScreen() {
 
     useEffect(() => {
         const offLoaded = eventBus.on('loadedSource', (data) =>
-            setTarget(drafted(data.loaded, data.toLoad, lazy)),
+            setArrived(drafted(data.loaded, data.toLoad, lazy)),
         );
+        const offReady = eventBus.on('roomReady', () => setReady(true));
+        // Whatever happened between the first render and now.
+        setArrived(drafted(app.resources.loaded, app.resources.toLoad, lazy));
+        setReady(!!app.renderer?.ready);
+        setFailed(app.resources.failed);
         const offError = eventBus.on('resourceError', () => setFailed(true));
         const onResize = () => {
             setMobile(handheld());
@@ -59,6 +68,7 @@ export default function LoadingScreen() {
         window.addEventListener('resize', onResize);
         return () => {
             offLoaded();
+            offReady();
             offError();
             window.removeEventListener('resize', onResize);
             clearTimeout(exitTimer.current);

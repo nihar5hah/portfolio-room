@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { LampSwitch } from './Environment';
 import Application from '../Application';
 import bus from '../UI/EventBus';
 
@@ -10,6 +11,12 @@ type Action = {
     instant?: boolean;
 };
 
+/** Click one of these to switch it. The bed's two share a switch. */
+const LAMPS: Record<string, LampSwitch> = {
+    'Floor lamp': 'floorLamp',
+    'Desk lamp': 'deskLamp',
+    'Bedside lamp': 'bedside',
+};
 export const FOUND_KEY = 'nihar-found-records';
 /** How long a tapped label waits for the second tap (ms). */
 const ARMED_FOR = 5000;
@@ -89,8 +96,8 @@ export default class Interactables {
                     label: 'PS5 · Penalty Shootout',
                     run: () => bus.dispatch('openPs5', {}),
                 }));
-            else if (name === 'Floor lamp' || name === 'Desk lamp') {
-                const lamp = name === 'Floor lamp' ? 'floorLamp' : 'deskLamp';
+            else if (LAMPS[name]) {
+                const lamp = LAMPS[name];
                 this.add(object, () => ({
                     label: this.app.world.environment?.lampOn(lamp)
                         ? `Switch the ${name.toLowerCase()} off`

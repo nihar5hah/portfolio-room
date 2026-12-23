@@ -6,7 +6,6 @@ import { ALBUMS } from '../Audio/AlbumAudio';
 import MatchBoard from './MatchBoard';
 import bus from '../UI/EventBus';
 import {
-    DESK_Z,
     DUNE_AT,
     DUNE_COLOR,
     DUNE_SCALE,
@@ -16,43 +15,43 @@ import {
     RUG_AT,
     TATAMI,
 } from './Layout';
-import { bakeDune, shadeCreases, splitDune, wovenFabric } from './DuneSofa';
-import { furnishLounge, rest, throwBlanket } from './Lounge';
+import { bakeDune, shadeCreases, splitDune } from './DuneSofa';
+import { furnishLounge, rest } from './Lounge';
 import { bangaloreHour, paintSky, skyState, SkyState } from './DayNight';
 import Weather from './Weather';
 import BakedLight, { type BakedTile } from './BakedLight';
+import Furniture, { type Surface } from './Furniture';
+import RoomReflection from './RoomReflection';
+import Mirror from './Mirror';
+import { LAMPS } from './LightLayout';
 import type { QualitySettings } from '../Utils/Quality';
-import {
-    backpack as makeBackpack,
-    deskLamp,
-    softPillow,
-    spinnerSuitcase,
-    confidoNeon,
-    towerSpeaker,
-    wallClock,
-} from './Fixtures';
+import { confidoNeon, wallClock } from './Fixtures';
+import { engraved, floorPlanPrint } from './Prints';
 /** Brightness groups for the room's own lights (see `lighting`). */
 type Practical =
-    | 'lamp'
     | 'picture'
     | 'strip'
     | 'ceiling'
     | 'tv'
     | 'floorLamp'
-    | 'deskLamp';
-/** The two lamps a visitor can switch by clicking them. */
-export type LampSwitch = 'floorLamp' | 'deskLamp';
-/** Lamps that light the shell: tile, switch, colour and full strength. */
-const SHELL_LAMPS = (
+    | 'deskLamp'
+    | 'bedside'
+    | 'neon';
+/** The lamps a visitor can switch by clicking them. */
+export type LampSwitch = 'floorLamp' | 'deskLamp' | 'bedside';
+/** The traced watts, to the brightness the camera is set for. */
+const GAIN = 2.6;
+/** Lamps in the traced light: tile, switch, colour and share of full power. */
+const TRACED_LAMPS = (
     [
-        ['ceiling', 'ceiling', '#ffd2a0', 1.05],
-        ['floorLamp', 'floorLamp', '#ffab63', 2.6],
-        ['deskLamp', 'deskLamp', '#ffc88c', 1.2],
-        ['picture', 'picture', '#ffd9ac', 1.6],
-        ['cove', 'strip', '#ffa766', 1.3],
-        ['bedStrip', 'strip', '#ff5a5f', 1.2],
-        ['tv', 'tv', '#8fb4f5', 1.1],
-        ['neon', 'tv', '#ffcf7a', 1.5],
+        ['ceiling', 'ceiling', '#ffe0be', 1],
+        ['floorLamp', 'floorLamp', '#ffd3a0', 1],
+        ['deskLamp', 'deskLamp', '#ffdfb8', 1],
+        ['picture', 'picture', '#ffe6c8', 0.42],
+        ['glow', 'strip', '#ffcb96', 1],
+        ['bedside', 'bedside', '#ffd2a0', 1],
+        ['tv', 'tv', '#a9c4f0', 1],
+        ['neon', 'neon', '#ffcc78', 1],
     ] as [BakedTile, Practical, string, number][]
 ).map(
     ([tile, group, color, full]) =>
@@ -63,72 +62,18 @@ const SHELL_LAMPS = (
             full,
         ] as const,
 );
+/** Where the curtains hang, open and drawn, and how far they spread. */
+const CURTAIN = { open: 4130, drawn: 2330, spread: 1.45 };
 const SUN_LOW = new THREE.Color('#ff9a52').convertSRGBToLinear();
 const mixColor = (a: string, b: string, t: number) =>
     new THREE.Color(a).lerp(new THREE.Color(b), THREE.MathUtils.clamp(t, 0, 1));
 
-/** The room's walls, floor and ceiling, for the mirror's box projection. */
-const ROOM_BOX = new THREE.Box3(
-    new THREE.Vector3(-18000, -3015, -6500),
-    new THREE.Vector3(18000, -3015 + 13900, 18500),
-);
-
-/**
- * A mirror showing a cube-map snapshot of the room. Box projection:
- * follow the reflected ray to where it leaves the room's box, then look
- * that point up from where the snapshot was taken. A plain cube map would
- * show the room as if it were infinitely far away, wrong for anything in
- * it. Unlit, and a little darker than the room, like real mirror glass.
- */
-export function mirrorMaterial(
-    envMap: THREE.Texture,
-    probe: THREE.Vector3,
-    box: THREE.Box3,
-) {
-    return new THREE.ShaderMaterial({
-        uniforms: {
-            envMap: { value: envMap },
-            probe: { value: probe.clone() },
-            boxMin: { value: box.min.clone() },
-            boxMax: { value: box.max.clone() },
-            tint: { value: new THREE.Color(0.84, 0.86, 0.88) },
-        },
-        vertexShader: /* glsl */ `
-            varying vec3 vWorld;
-            varying vec3 vNormal;
-            void main() {
-                vec4 world = modelMatrix * vec4(position, 1.0);
-                vWorld = world.xyz;
-                vNormal = normalize(mat3(modelMatrix) * normal);
-                gl_Position = projectionMatrix * viewMatrix * world;
-            }`,
-        fragmentShader: /* glsl */ `
-            uniform samplerCube envMap;
-            uniform vec3 probe;
-            uniform vec3 boxMin;
-            uniform vec3 boxMax;
-            uniform vec3 tint;
-            varying vec3 vWorld;
-            varying vec3 vNormal;
-            void main() {
-                vec3 ray = reflect(normalize(vWorld - cameraPosition), normalize(vNormal));
-                ray += vec3(equal(ray, vec3(0.0))) * 1e-5;
-                vec3 wall = mix(boxMin, boxMax, step(0.0, ray));
-                vec3 reach = (wall - vWorld) / ray;
-                vec3 hit = vWorld + ray * min(min(reach.x, reach.y), reach.z);
-                // The snapshot is stored as the screen shows it (\`updateMirror\`).
-                vec3 seen = textureCube(envMap, hit - probe).rgb;
-                seen = mix(seen / 12.92, pow((seen + 0.055) / 1.055, vec3(2.4)), step(0.04045, seen));
-                gl_FragColor = vec4(seen * tint, 1.0);
-                #include <tonemapping_fragment>
-                #include <encodings_fragment>
-            }`,
-    });
-}
-
 export default class Environment {
     /** The room's traced light; null where the lights run live. */
     baked: BakedLight | null | undefined;
+    /** What shiny things reflect; only with traced light. */
+    reflection: RoomReflection | undefined;
+    furniture: Furniture;
     /** Repaints the window view for a sky state. */
     paintSky: (sky: SkyState) => void = () => undefined;
     sky: SkyState;
@@ -145,24 +90,13 @@ export default class Environment {
         full: number;
         group: Practical;
     }[];
-    curtains: { mesh: THREE.Mesh; side: number; open: number }[];
+    curtains: { mesh: THREE.Object3D; side: number; open: number }[];
     fanBlades: THREE.Object3D | undefined;
     /** Good Night: 0 awake, 1 asleep, eased in `update`. */
     sleep = 0;
     sleepTarget = 0;
     mirror: THREE.MeshBasicMaterial | undefined;
-    mirrorGroup: THREE.Group | undefined;
     mirrorGlass: THREE.Mesh | undefined;
-    /** Cube-map size for the mirror's snapshot of the room; 0 = none. */
-    mirrorSize = 0;
-    mirrorProbe:
-        | { camera: THREE.CubeCamera; target: THREE.WebGLCubeRenderTarget }
-        | undefined;
-    /** When the next snapshot is due (ms, performance.now), 0 = none. */
-    mirrorDue = 0;
-    mirrorPendingSince = 0;
-    /** The lighting the current snapshot shows. */
-    mirrorShows = '';
     /** Walls and ceiling: lifted a little by daylight. */
     walls: THREE.MeshStandardMaterial | undefined;
     wallNight: THREE.Color | undefined;
@@ -195,6 +129,7 @@ export default class Environment {
     switches: Record<LampSwitch, { manual: boolean | null; level: number }> = {
         floorLamp: { manual: null, level: 0 },
         deskLamp: { manual: null, level: 0 },
+        bedside: { manual: null, level: 0 },
     };
     clock: ReturnType<typeof wallClock> | undefined;
     overrideFrom: number | undefined;
@@ -227,71 +162,20 @@ export default class Environment {
         // The original baked room (environment.glb) is gone: every part of
         // it was hidden under the new desk, chair and floor, yet its 4096²
         // bake was still downloaded and decoded.
-        const embody = app.resources.items.gltfModel.chairModel?.scene;
         app.scene.background = new THREE.Color('#101218');
         app.scene.fog = null;
-        const walnut = new THREE.MeshStandardMaterial({
-            color: '#60402d',
-            roughness: 0.56,
-        });
-        const frame = new THREE.MeshStandardMaterial({
-            color: '#20252e',
-            roughness: 0.45,
-            metalness: 0.2,
-        });
-        const desk = new THREE.Group();
-        desk.name = 'Walnut studio desk';
-        const top = new THREE.Mesh(
-            new RoundedBoxGeometry(6300, 135, 2920, 4, 90),
-            walnut,
-        );
-        top.position.set(-550, -520, 220);
-        top.castShadow = true;
-        top.receiveShadow = true;
-        desk.add(top);
-        for (const x of [-3260, 2160])
-            for (const z of [-930, 1370]) {
-                const leg = new THREE.Mesh(
-                    new RoundedBoxGeometry(115, 2410, 150, 2, 24),
-                    frame,
-                );
-                leg.position.set(x, -1780, z);
-                leg.castShadow = true;
-                desk.add(leg);
-            }
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(5470, 90, 90), frame);
-        rail.position.set(-550, -2230, -930);
-        rail.castShadow = true;
-        desk.add(rail);
-        // Desk and its chair stand under the flag (see Layout.ts).
-        desk.position.z = DESK_Z;
-        app.scene.add(desk);
-        // Herman Miller's Embody Chair with Arms (their published 3D model),
-        // pulled up to the desk where the old chair stood, a touch askew.
-        if (embody) {
-            const chair = embody.clone(true);
-            chair.name = 'Embody chair';
-            chair.traverse((part) => {
-                const mesh = part as THREE.Mesh;
-                if (mesh.isMesh) mesh.castShadow = mesh.receiveShadow = true;
-            });
-            chair.scale.setScalar(3300);
-            // It faces +Z: turn it toward the desk (-Z), but pushed back
-            // about a third of a metre, and swivelled toward the left, the
-            // way it is left when someone stands up and walks off that side.
-            chair.rotation.y = Math.PI + 0.5;
-            chair.position.set(1350, -3015, -1150 + DESK_Z + 4650);
-            app.scene.add(chair);
-        }
         this.weather = new Weather();
         const renderer = app.renderer?.instance;
         this.baked =
             renderer &&
-            BakedLight.create(renderer, app.resources.items.texture.lightAtlas);
+            BakedLight.create(
+                renderer,
+                app.resources.items.texture.lightRoom,
+                app.resources.items.texture.lightThings,
+            );
+        if (this.baked)
+            this.reflection = new RoomReflection(renderer!, this.baked);
         app.scene.add(this.buildRoom());
-        // Traced daylight lifts the walls by itself; a less blue charcoal
-        // keeps them neutral in it.
-        if (this.baked) this.walls?.color.set('#2e3036');
         // Hemisphere fill is free per-fragment; it replaces the room-wide
         // "Ceiling fill" point light that cost a full light loop everywhere.
         // Colour and strength follow Bangalore's sky (see `lighting`).
@@ -336,12 +220,17 @@ export default class Environment {
         };
         /** Room units per metre. */
         const M = 3300;
-        // Surfaces that take their light from the traced map (BakedLight.ts).
+        // Surfaces that share the floor's or a wall's light (BakedLight.ts).
         const shell = (
-            mesh: THREE.Mesh,
-            surface: 'floor' | 'walls',
+            object: THREE.Object3D,
+            surface: 'floor' | 'walls' | 'trim',
             varnish = false,
-        ) => this.baked?.apply(mesh, surface, varnish);
+        ) =>
+            object.traverse((part) => {
+                part.userData.page = undefined;
+                part.userData.shell = surface;
+                part.userData.varnish = varnish;
+            });
         // Scanned plants and the ceiling fan (Poly Haven, CC0).
         const roomProps = app.resources.items.gltfModel.roomProps?.scene;
         const scanned = (names: string[], scale: number) => {
@@ -374,15 +263,44 @@ export default class Environment {
         };
         const material = (color: string, roughness = 0.8) =>
             new THREE.MeshStandardMaterial({ color, roughness });
-        const charcoal = material('#23262d');
-        this.walls = charcoal;
         const black = material('#14171e', 0.55);
-        const wood = material('#513b2c');
-        const brass = material('#ab8552', 0.38);
-        const fabric = material('#303b51');
-        const blue = material('#193969');
-        const red = material('#7c263d');
-        const cream = material('#d8c6a4');
+        const textures = app.resources.items.texture;
+        const models = app.resources.items.gltfModel;
+        const furniture = (this.furniture = new Furniture(textures, [
+            models.furniture?.scene,
+            models.scans?.scene,
+        ]));
+        /**
+         * Stand a piece of furniture `up` metres above the floor, turned to
+         * face `turn` (0: the TV, half a turn: the desk wall).
+         */
+        const place = (
+            model: string,
+            x: number,
+            up: number,
+            z: number,
+            turn = 0,
+            name = model,
+            into: THREE.Object3D = room,
+        ) => {
+            const piece = furniture.piece(model, name);
+            piece.position.set(x, (into === room ? FLOOR : 0) + up * M, z);
+            piece.rotation.y = turn;
+            into.add(piece);
+            return piece;
+        };
+        /** Give a piece's bulb (or glass) a switch. */
+        const lit = (
+            piece: THREE.Object3D,
+            group: Practical,
+            strength: number,
+            surface: Surface = 'bulb',
+        ) => {
+            const glow = furniture.own(piece, surface);
+            glow.emissiveIntensity = strength;
+            return glowing(glow, group);
+        };
+        const quarter = Math.PI / 2;
         const box = (
             w: number,
             h: number,
@@ -405,62 +323,12 @@ export default class Environment {
             room.add(mesh);
             return mesh;
         };
-        const cylinder = (
-            r: number,
-            h: number,
-            mat: THREE.Material,
-            x: number,
-            y: number,
-            z: number,
-        ) => {
-            const mesh = new THREE.Mesh(
-                new THREE.CylinderGeometry(r, r, h, 40),
-                mat,
-            );
-            mesh.position.set(x, y, z);
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
-            room.add(mesh);
-            return mesh;
-        };
         const glow = (color: string) =>
             new THREE.MeshBasicMaterial({ color, toneMapped: false });
-        const label = (
-            text: string,
-            w: number,
-            h: number,
-            x: number,
-            y: number,
-            z: number,
-            color = '#d8c6a4',
-        ) => {
-            const canvas = document.createElement('canvas');
-            canvas.width = 1024;
-            canvas.height = 256;
-            const ctx = canvas.getContext('2d')!;
-            ctx.fillStyle = color;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.font = '500 70px -apple-system, sans-serif';
-            ctx.fillText(text, 512, 128, 960);
-            const map = new THREE.CanvasTexture(canvas);
-            map.encoding = THREE.sRGBEncoding;
-            const mesh = new THREE.Mesh(
-                new THREE.PlaneGeometry(w, h),
-                new THREE.MeshBasicMaterial({
-                    map,
-                    transparent: true,
-                    depthWrite: false,
-                }),
-            );
-            mesh.position.set(x, y, z);
-            room.add(mesh);
-            return mesh;
-        };
 
         // Conversation pit sized to the Dune (Layout.ts PIT): the boards stop
-        // at a walnut nosing around the opening; walnut walls, a carpeted base
-        // and a leather tatami step on the TV side sit below.
+        // at a walnut nosing around the opening; veneered walls, a carpeted
+        // base and a leather tatami step on the TV side sit below.
         // Floor spans x ±18000, z -11000..22000.
         const PIT_FLOOR = FLOOR - PIT.drop;
         const NOSING = 150;
@@ -480,11 +348,26 @@ export default class Environment {
             map: boards,
             // The boards' own colour comes from the texture.
             color: boards ? '#ffffff' : '#513b2c',
-            roughness: 0.55,
+            roughness: 1,
         });
         if (boards) {
             boards.wrapS = boards.wrapT = THREE.RepeatWrapping;
             boards.anisotropy = 8;
+            // Pores and joints catch the light; feet have polished the middle
+            // of each board.
+            for (const [slot, kind] of [
+                ['normalMap', 'normal'],
+                ['roughnessMap', 'rough'],
+            ] as const) {
+                const scan = textures[`boards-${kind}`];
+                if (!scan || (scan as THREE.DataTexture).isDataTexture)
+                    continue;
+                scan.encoding = THREE.LinearEncoding;
+                scan.wrapS = scan.wrapT = THREE.RepeatWrapping;
+                scan.anisotropy = 8;
+                floor[slot] = scan;
+            }
+            floor.normalScale.set(0.9, 0.9);
         }
         const slab = (x0: number, x1: number, z0: number, z1: number) => {
             const piece = box(
@@ -511,231 +394,354 @@ export default class Environment {
         slab(holeX1, 18000, -11000, 22000);
         slab(holeX0, holeX1, -11000, holeZ0);
         slab(holeX0, holeX1, holeZ1, 22000);
-        const walnut = material('#6a4a33', 0.55);
-        const pitWall = material('#3b2b21', 0.7);
-        const carpet = material('#20252f', 1);
-        // Nosing sits 12 units proud of the boards so its top never z-fights them.
-        const nose = (w: number, d: number, x: number, z: number) =>
-            box(w, 60, d, walnut, x, FLOOR - 18, z, 18);
-        nose(holeX1 - holeX0, NOSING, PIT.x, pitZ0 - NOSING / 2).name =
-            'Pit nosing';
-        nose(holeX1 - holeX0, NOSING, PIT.x, pitZ1 + NOSING / 2);
-        nose(NOSING, PIT.length, pitX0 - NOSING / 2, pitZ0 + PIT.length / 2);
-        nose(NOSING, PIT.length, pitX1 + NOSING / 2, pitZ0 + PIT.length / 2);
-        const wallH = PIT.drop - 48;
-        const wallY = PIT_FLOOR + wallH / 2;
-        box(
-            holeX1 - holeX0,
-            wallH,
-            NOSING,
-            pitWall,
+        const surround = place(
+            'Pit surround',
             PIT.x,
-            wallY,
-            pitZ0 - NOSING / 2,
+            -PIT.drop / M,
+            PIT.z + PIT.length / 2,
         );
-        box(
-            holeX1 - holeX0,
-            wallH,
-            NOSING,
-            pitWall,
-            PIT.x,
-            wallY,
-            pitZ1 + NOSING / 2,
-        );
-        box(
-            NOSING,
-            wallH,
-            PIT.length,
-            pitWall,
-            pitX0 - NOSING / 2,
-            wallY,
-            pitZ0 + PIT.length / 2,
-        );
-        box(
-            NOSING,
-            wallH,
-            PIT.length,
-            pitWall,
-            pitX1 + NOSING / 2,
-            wallY,
-            pitZ0 + PIT.length / 2,
-        );
-        box(
-            PIT.width,
-            100,
-            PIT.length,
-            carpet,
-            PIT.x,
-            PIT_FLOOR - 50,
-            pitZ0 + PIT.length / 2,
-        ).name = 'Pit carpet';
-        // Leather tatami along the TV side, at the Dune's seat height: four
-        // flat pads, one per Dune column, as the step down and a surface for
-        // the table. Seams of 12 units keep neighbouring faces apart.
+        surround.updateMatrixWorld(true);
         const tatamiZ0 = pitZ1 - TATAMI.depth;
         const tatamiTop = PIT_FLOOR + TATAMI.height;
-        const leather = new THREE.MeshStandardMaterial({
-            color: '#7a4a2e',
-            roughness: 0.5,
-        });
+        // Four leather pads along the TV side, one per Dune column: the step
+        // down, and a surface for the table.
         const tatami = new THREE.Group();
         tatami.name = 'Dune tatami';
-        const pad = PIT.width / 4;
         for (let i = 0; i < 4; i++) {
-            const mat = new THREE.Mesh(
-                new RoundedBoxGeometry(
-                    pad - 12,
-                    TATAMI.height,
-                    TATAMI.depth - 12,
-                    3,
-                    45,
-                ),
-                leather,
-            );
-            mat.position.set(
-                pitX0 + pad * (i + 0.5),
-                PIT_FLOOR + TATAMI.height / 2,
+            const pad = furniture.piece('Tatami pad');
+            pad.position.set(
+                pitX0 + (PIT.width / 4) * (i + 0.5),
+                PIT_FLOOR,
                 tatamiZ0 + TATAMI.depth / 2,
             );
-            mat.castShadow = mat.receiveShadow = true;
-            tatami.add(mat);
+            // Turned about, so no two show the same creases.
+            pad.rotation.y = i % 2 ? Math.PI : 0;
+            tatami.add(pad);
         }
         room.add(tatami);
-        // The camera is constrained inside these four walls and ceiling.
-        const back = new THREE.Mesh(
-            new THREE.PlaneGeometry(36000, 16000),
-            charcoal,
-        );
-        back.name = 'Back wall';
-        back.position.set(0, FLOOR + 8000, BACK);
-        back.receiveShadow = true;
-        room.add(back);
-        shell(back, 'walls');
-        for (const side of [-1, 1]) {
-            const wall = new THREE.Mesh(
-                new THREE.PlaneGeometry(33000, 16000),
-                charcoal,
-            );
-            wall.position.set(side * 18000, FLOOR + 8000, 5500);
-            wall.rotation.y = (-side * Math.PI) / 2;
+
+        // The camera is constrained inside these four walls and ceiling:
+        // deep blue-grey eggshell, with the roller's faint stipple.
+        const paint = (this.walls = new THREE.MeshStandardMaterial({
+            color: '#4b4f5a',
+            roughness: 0.82,
+        }));
+        const stipple = textures['plaster-normal'];
+        if (stipple && !(stipple as THREE.DataTexture).isDataTexture) {
+            stipple.encoding = THREE.LinearEncoding;
+            stipple.wrapS = stipple.wrapT = THREE.RepeatWrapping;
+            stipple.anisotropy = 4;
+            paint.normalMap = stipple;
+            paint.normalScale.set(0.5, 0.5);
+        }
+        const plaster = (
+            name: string,
+            geometry: THREE.BufferGeometry,
+            surface: THREE.Material = paint,
+        ) => {
+            // Two metres of wall to a repeat of the stipple.
+            const { position, uv } = geometry.attributes;
+            for (let i = 0; i < uv.count; i++)
+                uv.setXY(
+                    i,
+                    position.getX(i) / (2 * M),
+                    position.getY(i) / (2 * M),
+                );
+            const wall = new THREE.Mesh(geometry, surface);
+            wall.name = name;
             wall.receiveShadow = true;
             room.add(wall);
             shell(wall, 'walls');
-        }
-        const front = back.clone();
-        front.name = 'Front wall';
-        front.position.z = 18500;
-        front.rotation.y = Math.PI;
-        room.add(front);
-        shell(front, 'walls');
-        const CEILING = FLOOR + 13900;
-        const ceiling = new THREE.Mesh(
-            new THREE.PlaneGeometry(36000, 25000),
-            charcoal,
+            return wall;
+        };
+        const high = FLOOR + 8000;
+        plaster(
+            'Back wall',
+            new THREE.PlaneGeometry(36000, 16000),
+        ).position.set(0, high, BACK);
+        const front = plaster(
+            'Front wall',
+            new THREE.PlaneGeometry(36000, 16000),
         );
-        ceiling.name = 'Ceiling';
+        front.position.set(0, high, 18500);
+        front.rotation.y = Math.PI;
+        // The window and the doorway are real openings.
+        const WINDOW = { x: 6200, y: 2900, w: 6900, h: 5400 };
+        for (const side of [-1, 1]) {
+            const outline = new THREE.Shape();
+            outline.moveTo(-16500, -8000);
+            outline.lineTo(16500, -8000);
+            outline.lineTo(16500, 8000);
+            outline.lineTo(-16500, 8000);
+            if (side < 0) {
+                const [cx, cy] = [5500 - WINDOW.x, WINDOW.y - high];
+                const hole = new THREE.Path();
+                hole.moveTo(cx - WINDOW.w / 2, cy - WINDOW.h / 2);
+                hole.lineTo(cx - WINDOW.w / 2, cy + WINDOW.h / 2);
+                hole.lineTo(cx + WINDOW.w / 2, cy + WINDOW.h / 2);
+                hole.lineTo(cx + WINDOW.w / 2, cy - WINDOW.h / 2);
+                outline.holes.push(hole);
+            }
+            const wall = plaster(
+                side < 0 ? 'Window wall' : 'Bed wall',
+                new THREE.ShapeGeometry(outline),
+            );
+            wall.position.set(side * 18000, high, 5500);
+            wall.rotation.y = -side * quarter;
+        }
+        const CEILING = FLOOR + 13900;
+        const matt = new THREE.MeshStandardMaterial({
+            color: '#77756f',
+            roughness: 0.95,
+        });
+        const ceiling = plaster(
+            'Ceiling',
+            new THREE.PlaneGeometry(36000, 25000),
+            matt,
+        );
         // Just above the highest authored camera point (loading shot, y 10000):
         // lower would cut through the original camera sweep.
         ceiling.position.set(0, CEILING, 6000);
-        ceiling.rotation.x = Math.PI / 2;
-        room.add(ceiling);
-        shell(ceiling, 'walls');
-        box(36000, 180, 80, black, 0, FLOOR + 90, BACK + 40);
-        box(36000, 180, 80, black, 0, FLOOR + 90, 18460);
-        for (const side of [-1, 1])
-            box(80, 180, 25000, black, side * 17960, FLOOR + 90, 6000);
-        // Cornice where the walls meet the ceiling reads as a finished room, not a box.
-        const CORNICE = CEILING - 110;
-        box(36000, 220, 220, black, 0, CORNICE, BACK + 110).name = 'Cornice';
-        box(36000, 220, 220, black, 0, CORNICE, 18390);
-        for (const side of [-1, 1])
-            box(220, 220, 25000, black, side * 17890, CORNICE, 6000);
-        // A picture rail above the door, transom and window, lit by a dim warm
-        // cove line, gives the upper wall an edge instead of an empty dark band.
-        const RAIL = 6900;
-        const cove = glowing(glow('#7c5f43'), 'strip');
-        box(36000, 90, 70, wood, 0, RAIL, BACK + 35).name = 'Picture rail';
-        box(36000, 16, 24, cove, 0, RAIL + 60, BACK + 60).name = 'Cove light';
-        box(36000, 90, 70, wood, 0, RAIL, 18465);
-        box(36000, 16, 24, cove, 0, RAIL + 60, 18440);
-        for (const side of [-1, 1]) {
-            box(70, 90, 25000, wood, side * 17965, RAIL, 6000);
-            box(24, 16, 25000, cove, side * 17940, RAIL + 60, 6000);
+        ceiling.rotation.x = quarter;
+        for (const name of ['Skirting', 'Picture rail', 'Cornice', 'Slat wall'])
+            shell(place(name, 0, 0, 0), 'trim');
+
+        // --- The desk, under the flag ---------------------------------
+        const DESK = 0.7765;
+        shell(place('Desk rug', -700, 0, -3120), 'floor');
+        place('Walnut studio desk', -550, 0, -4430);
+        place('Desk plant', 1940, DESK, -5330, 0.6);
+        place('Desk mug', 1480, DESK, -4080, -0.5);
+        place('Notebook', -2330, DESK, -4900, -0.22);
+        place('Pencil', -2280, DESK + 0.021, -4930, 0.5);
+        // Herman Miller's Embody Chair with Arms (their published 3D model),
+        // pushed back about a third of a metre and swivelled toward the left,
+        // the way it is left when someone stands up and walks off that side.
+        const chair = place('Embody chair', 1300, 0.0125, -1450, Math.PI + 0.5);
+        for (const [part, roughness] of [
+            ['Graphite frame', 0.46],
+            ['Rhythm fabric', 0.85],
+            ['Back pixel mat', 0.78],
+        ] as const)
+            chair.traverse((object) => {
+                const { material } = object as THREE.Mesh;
+                const skin = material as THREE.MeshStandardMaterial | undefined;
+                if (skin?.name === part) skin.roughness = roughness;
+            });
+        // The twill's own weave is too fine to see from the room; its folds
+        // and the club's crest are what reads.
+
+        const flagCanvas = document.createElement('canvas');
+        flagCanvas.width = 1024;
+        flagCanvas.height = 640;
+        const ctx = flagCanvas.getContext('2d')!;
+        for (let i = 0; i < 5; i++) {
+            ctx.fillStyle = i % 2 ? '#8d1235' : '#12346c';
+            ctx.fillRect(i * 205, 0, 205, 640);
         }
-        // The slatted wall brings texture without making the space bright.
-        for (let x = -11000; x <= -2400; x += 180)
-            box(55, 6800, 90, wood, x, 385, BACK + 50);
-        for (const x of [-11090, -2350])
-            box(85, 6800, 130, wood, x, 385, BACK + 60).name = 'Slat end trim';
-        box(8825, 85, 130, wood, -6720, 3827.5, BACK + 60).name =
-            'Slat top trim';
-        // A brass picture light on two wall arms: a free-floating glow strip
-        // parallel to the flag rail read as a second, stray rail.
-        box(2600, 110, 190, brass, -550, 4690, BACK + 250, 30).name =
-            'Picture light hood';
-        for (const x of [-1450, 350])
-            box(45, 45, 250, brass, x, 4690, BACK + 125);
-        box(
-            2480,
-            14,
-            120,
-            glowing(glow('#ffd29a'), 'picture'),
-            -550,
-            4628,
-            BACK + 260,
-        ).name = 'Desk flag accent light';
+        ctx.drawImage(
+            app.resources.items.texture.barcaCrest.image,
+            326,
+            112,
+            372,
+            380,
+        );
+        const flagMap = new THREE.CanvasTexture(flagCanvas);
+        flagMap.encoding = THREE.sRGBEncoding;
+        flagMap.flipY = false;
+        flagMap.anisotropy = 8;
+        // Clear of the slats behind, on a brass pole.
+        const FLAG = { up: 2.279, z: BACK + 180 };
+        const flag = place('FC Barcelona flag', -550, FLAG.up, FLAG.z);
+        const twill = furniture.own(flag, 'flag');
+        twill.map = flagMap;
+        place('Flag pole', -550, FLAG.up, FLAG.z);
+        place('Picture light', -550, 2.42, BACK + 100);
+        lit(
+            place('Desk flag accent light', -550, 2.42, BACK + 100),
+            'picture',
+            3.2,
+        );
+        // An architect's lamp on the desk's back corner, over the notebook.
+        // Click it (or any lamp) to switch it.
+        const desked = new THREE.Group();
+        desked.name = 'Desk lamp';
+        desked.position.set(-3250, FLOOR + DESK * M, -5480);
+        desked.rotation.y = -0.55;
+        desked.add(furniture.piece('Desk lamp', ''));
+        const deskBulb = furniture.piece('Desk lamp bulb', '');
+        lit(deskBulb, 'deskLamp', 6);
+        desked.add(deskBulb);
+        room.add(desked);
+        const [task] = LAMPS.deskLamp;
+        const deskLight = new THREE.SpotLight(
+            '#ffcf95',
+            2.4,
+            6500,
+            0.72,
+            0.75,
+            2,
+        );
+        deskLight.name = 'Desk lamp light';
+        deskLight.castShadow = false;
+        deskLight.position.set(...task.at);
+        deskLight.target.position.set(...task.to!);
+        room.add(practical(deskLight, 'deskLamp'), deskLight.target);
         const wallWash = new THREE.PointLight('#ffbb77', 0.65, 9500, 2);
         wallWash.position.set(-3500, 4300, -4800);
         room.add(practical(wallWash, 'picture'));
-        // Thick pile, no trim strip: a framed edge read as a picture, not a rug.
-        // Runs from the wall under the desk out past the chair and Begu's walk.
-        const deskRug = box(
-            10000,
-            70,
-            6400,
-            material('#28323d'),
-            -550,
-            FLOOR + 35,
-            BACK + 100 + 3200,
-            34,
-        );
-        deskRug.name = 'Desk rug';
 
-        // Reading lamp, with an actual pool of warm light. Click to switch it.
+        const memorabilia = new THREE.SpotLight(
+            '#ffebcb',
+            1.8,
+            15000,
+            0.85,
+            0.6,
+            1.5,
+        );
+        memorabilia.position.set(1000, 5800, -1500);
+        memorabilia.target.position.set(500, 1600, BACK);
+        room.add(practical(memorabilia, 'picture'), memorabilia.target);
+        // A wall clock on Bangalore time, just right of the flag.
+        const clock = (this.clock = wallClock(620));
+        clock.group.name = 'Bangalore wall clock';
+        clock.group.position.set(5350, 2500, BACK + 6);
+        room.add(clock.group);
+        // The flag sits right behind the laptop: its lights ease down while the
+        // visitor is on the Mac so the crest stops competing with the screen.
+        const flagLights = [memorabilia, wallWash].map((light) => ({
+            light,
+            full: light.intensity,
+        }));
+        this.flagLightScale = 1;
+        this.flagLightTarget = 1;
+        this.flagLights = flagLights;
+        bus.on('enterMonitor', () => (this.flagLightTarget = 0.25));
+        bus.on('leftMonitor', () => (this.flagLightTarget = 1));
+        // Good night: every lamp, strip and screen fades out and the curtains
+        // close (see `lighting`). Lights only ever change intensity, never
+        // visibility: toggling a light recompiles every shader in the room,
+        // which was the second-long freeze.
+        this.sleep = this.sleepTarget = 0;
+        bus.on('goodNight', (asleep: boolean) => {
+            this.sleepTarget = asleep ? 1 : 0;
+            // Good Night puts every lamp out and morning hands them back to
+            // the room; a click in between still switches one on to read by.
+            for (const lamp of Object.values(this.switches ?? {}))
+                lamp.manual = null;
+        });
+
+        // --- The bookcase and the records ------------------------------
+        const bookcase = place('Bookshelf', -7850, 0, -5840);
+        place('Shelf books', 0, 0, 0, 0, 'Shelf books', bookcase);
+        place('Bottle vase', -250, 1.436, -60, 0.4, 'Bottle vase', bookcase);
+        lit(bookcase, 'strip', 2.6);
+        place('Display cabinet', -13250, 0, -5560);
+        place('Record ledge', -13500, 1.123, BACK);
+        place('Record crate', -16950, 0, -5450, 0.12);
+        const turntable = new THREE.Group();
+        turntable.name = 'Walnut record player';
+        turntable.position.set(-11950, FLOOR + 0.8 * M, -5480);
+        turntable.add(furniture.piece('Record player deck', ''));
+        // The record itself: 30 cm of vinyl with its bands of grooves.
+        this.record = new THREE.Group();
+        this.record.name = 'Spinning vinyl';
+        this.record.position.set(-0.062 * M, 0.091 * M, 0);
+        this.recordMaterial = material('#08090b', 0.24);
+        const grooves = document.createElement('canvas');
+        grooves.width = grooves.height = 512;
+        const gc = grooves.getContext('2d')!;
+        gc.fillStyle = '#808080';
+        gc.fillRect(0, 0, 512, 512);
+        for (let r = 92; r < 250; r += 1.6) {
+            // Quieter between the songs.
+            const band = Math.sin(r * 0.17) > 0.86;
+            gc.strokeStyle = band
+                ? '#8a8a8a'
+                : r % 3.2 < 1.6
+                  ? '#5a5a5a'
+                  : '#b0b0b0';
+            gc.beginPath();
+            gc.arc(256, 256, r, 0, Math.PI * 2);
+            gc.stroke();
+        }
+        this.recordMaterial.bumpMap = new THREE.CanvasTexture(grooves);
+        this.recordMaterial.bumpScale = 3;
+        const vinyl = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.15 * M, 0.15 * M, 7, 72),
+            this.recordMaterial,
+        );
+        vinyl.position.y = 3.5;
+        this.record.add(vinyl);
+
+        this.recordArtwork = Object.fromEntries(
+            Object.keys(ALBUMS).map((id) => [
+                id,
+                {
+                    sleeve: textures[`poster_${id}`],
+                    label: textures[`${id}Vinyl`],
+                    color: id === 'jackboys' ? '#008fcf' : '#08090b',
+                },
+            ]),
+        );
+        const albumMap = this.recordArtwork.mbdtf.sleeve;
+        app.resources.want?.('poster_mbdtf');
+        app.resources.want?.('mbdtfVinyl');
+        const recordLabel = (this.recordLabel = new THREE.Mesh(
+            new THREE.CircleGeometry(0.05 * M, 48),
+            new THREE.MeshStandardMaterial({
+                map: this.recordArtwork.mbdtf.label,
+                roughness: 0.8,
+            }),
+        ));
+        recordLabel.name = 'Current vinyl label';
+        recordLabel.rotation.x = -Math.PI / 2;
+        recordLabel.position.y = 8;
+        this.record.add(recordLabel);
+        turntable.add(this.record);
+        room.add(turntable);
+        // The sleeve of whatever is playing, flat beside the player.
+        const sleeve = new THREE.Group();
+        sleeve.name = 'Current album sleeve';
+        sleeve.position.set(-14750, FLOOR + 0.8 * M + 10, -5420);
+        sleeve.rotation.set(-quarter, 0, 0.09);
+        const LP = 0.315 * M;
+        sleeve.add(box(LP, LP, 20, black, 0, 0, 0, 4));
+        const cover = (this.sleeveCover = new THREE.Mesh(
+            new THREE.PlaneGeometry(LP, LP),
+            new THREE.MeshStandardMaterial({ map: albumMap, roughness: 0.7 }),
+        ));
+        cover.position.z = 11;
+        sleeve.add(cover);
+        room.add(sleeve);
+
+        // --- A place to read, between the desk and the wardrobe ---------
+        shell(place('Reading rug', 7700, 0, -3950), 'floor');
+        /** What stands on the rug stands on its pile. */
+        const RUG = 0.0145;
+        place('Lounge chair', 7750, RUG, -4250, -0.42);
+        place('Reading table', 5900, RUG, -4750);
+        place('Yellow mug', 6120, 0.5075 + RUG, -4930, 2.2);
         const floorLamp = new THREE.Group();
         floorLamp.name = 'Floor lamp';
-        floorLamp.add(
-            cylinder(420, 75, black, 10100, FLOOR + 40, -3700),
-            cylinder(32, 3700, brass, 10100, FLOOR + 1900, -3700),
+        const LAMP = { x: 9750, z: -5350 };
+        floorLamp.position.set(LAMP.x, FLOOR + RUG * M, LAMP.z);
+        floorLamp.add(furniture.piece('Floor lamp', ''));
+        const shade = furniture.piece(
+            'Warm linen lampshade',
+            'Warm linen lampshade',
         );
-        room.add(floorLamp);
-        const shade = new THREE.Mesh(
-            new THREE.CylinderGeometry(460, 690, 620, 48, 1, true),
-            glowing(
-                new THREE.MeshStandardMaterial({
-                    color: '#b09267',
-                    emissive: '#ffb877',
-                    emissiveIntensity: 0.65,
-                    side: THREE.DoubleSide,
-                    roughness: 0.8,
-                }),
-                'floorLamp',
-            ),
-        );
-        shade.position.set(10100, 640, -3700);
-        shade.name = 'Warm linen lampshade';
+        const linen = furniture.own(shade, 'linen_white');
+        linen.emissive = new THREE.Color('#ffd2a0').convertSRGBToLinear();
+        linen.emissiveIntensity = 0.85;
+        // The weave shows against the light inside.
+        linen.emissiveMap = linen.map;
+        glowing(linen, 'floorLamp');
         floorLamp.add(shade);
-        const diffuser = cylinder(
-            390,
-            12,
-            glowing(glow('#ffe4ad'), 'floorLamp'),
-            10100,
-            325,
-            -3700,
-        );
-        floorLamp.add(diffuser);
-        diffuser.name = 'Lamp diffuser';
-        diffuser.castShadow = false;
+        const bulb = furniture.piece('Lamp bulb', 'Lamp diffuser');
+        lit(bulb, 'floorLamp', 9);
+        floorLamp.add(bulb);
+        room.add(floorLamp);
         const lamp = (this.lamp = new THREE.PointLight(
             '#ffb877',
             3.2,
@@ -743,13 +749,13 @@ export default class Environment {
             2,
         ));
         lamp.name = 'Warm floor lamp';
-        // Keep the emitter inside the shade, clear of the opaque central pole.
-        lamp.position.set(10260, 550, -3700);
+        // Where the bulb is, a little off the pole.
+        lamp.position.set(100, 1.43 * M, 40);
         // No shadow: a point-light shadow is a 6-face cubemap, i.e. six extra
-        // full-scene passes per shadow update. The window key light already
-        // grounds everything on the desk; the lamp only needs to glow.
+        // full-scene passes per shadow update.
         lamp.castShadow = false;
         floorLamp.add(practical(lamp, 'floorLamp'));
+
         const mote = document.createElement('canvas');
         mote.width = mote.height = 32;
         const mc = mote.getContext('2d')!;
@@ -778,52 +784,359 @@ export default class Environment {
         // something behind them.
         this.dust.raycast = () => undefined;
         room.add(this.dust);
+        // The room's own plan, drawn to scale and framed.
+        const print = place('Framed print', 7600, 1.76, BACK);
+        const drawing = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.535 * M, 0.735 * M),
+            new THREE.MeshStandardMaterial({
+                map: floorPlanPrint(),
+                roughness: 0.95,
+            }),
+        );
+        drawing.name = 'Plan of the room';
+        drawing.position.z = 0.0065 * M;
+        print.add(drawing);
 
-        // Bookshelf: technical books and records.
-        for (const x of [-9800, -5900])
-            box(90, 5100, 1000, black, x, FLOOR + 2550, -5240).name =
-                'Bookshelf';
-        for (const y of [250, 1650, 3100, 4700])
-            box(4000, 80, 1000, wood, -7850, FLOOR + y, -5240).name =
-                'Bookshelf';
-        const titles = [
-            'SYSTEMS',
-            'DEEP LEARNING',
-            'DESIGN',
-            'FOOTBALL',
-            'BUILD',
-        ];
-        for (let i = 0; i < 12; i++) {
-            const x = -9550 + i * 225;
-            const h = 880 + (i % 3) * 70;
-            const m = [blue, red, cream, black, fabric][i % 5];
-            box(180, h, 660, m, x, FLOOR + 3150 + h / 2, -5200).name =
-                'Bookshelf';
-            if (i % 2 === 0) {
-                const t = label(
-                    titles[i % 5],
-                    780,
-                    120,
-                    x,
-                    FLOOR + 3600,
-                    -4860,
-                );
-                t.rotation.z = Math.PI / 2;
+        // --- Wardrobe, suitcase, mirror ---------------------------------
+        place('Walnut wardrobe', 15230, 0, -5440);
+        // Packed, by the door.
+        place('Travel suitcase', 17280, 0, 17750, Math.PI + 0.25);
+
+        const mirror = new THREE.Group();
+        mirror.name = 'Standing full length mirror';
+        mirror.position.set(18000, FLOOR, -1550);
+        mirror.rotation.y = -quarter;
+        mirror.add(furniture.piece('Mirror frame', ''));
+        // The room itself, drawn from behind the glass (Mirror.ts, set up in
+        // `applyQuality`). Without traced light that costs too much: the
+        // glass reflects the generic studio, dimmed with the room.
+        this.mirror = new THREE.MeshBasicMaterial({
+            color: 0x9aa3ab,
+            envMap: app.scene?.environment ?? null,
+            reflectivity: 1,
+        });
+        const glass = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.552 * M, 1.772 * M),
+            this.mirror,
+        );
+        glass.position.set(0, 0.922 * M, 74);
+        mirror.add(glass);
+        room.add(mirror);
+        this.mirrorGlass = glass;
+
+        // --- The bed ----------------------------------------------------
+        const bed = new THREE.Group();
+        bed.name = 'Bed and walnut headboard';
+        bed.position.set(14237, FLOOR, 5520);
+        bed.rotation.y = -quarter;
+        const bedding = [
+            'Bed frame',
+            'Mattress',
+            'Duvet',
+            'Pillows',
+            'Bed throw',
+        ].map((name) => place(name, 0, 0, 0, 0, name, bed));
+        const TABLE = { x: 4100, z: -2913, up: 0.48 };
+        for (const side of [-1, 1]) {
+            place(
+                'Bedside table',
+                side * TABLE.x,
+                0,
+                TABLE.z,
+                0,
+                side < 0 ? 'Bedside table' : 'Second bedside table',
+                bed,
+            );
+            const arm = place(
+                'Bedside lamp',
+                side * TABLE.x - side * 400,
+                1.12,
+                -3738,
+                side * -0.12,
+                'Bedside lamp',
+                bed,
+            );
+            lit(arm, 'bedside', 7);
+        }
+        place(
+            'Catchall tray',
+            3900,
+            TABLE.up,
+            -2700,
+            0.2,
+            'Catchall tray',
+            bed,
+        );
+        const tee = new THREE.Group();
+        tee.name = 'Folded tee and tablet';
+        tee.position.set(1350, 2200, 1100);
+        tee.rotation.y = 0.12;
+        tee.add(furniture.piece('Folded tee', ''));
+        const tablet = furniture.piece('Tablet', '');
+        tablet.position.set(40, 0.05 * M, 10);
+        tablet.rotation.y = -0.16;
+        tee.add(tablet);
+        bed.add(tee);
+        const clockCase = box(600, 290, 250, black, -4250, 0, 0, 30);
+        clockCase.position.set(-4250, TABLE.up * M + 145, -2750);
+        clockCase.name = 'Bedside clock';
+        bed.add(clockCase);
+
+        const clockCanvas = document.createElement('canvas');
+        clockCanvas.width = 512;
+        clockCanvas.height = 220;
+        this.clockMap = new THREE.CanvasTexture(clockCanvas);
+        this.clockMap.encoding = THREE.sRGBEncoding;
+        const clockFace = new THREE.Mesh(
+            new THREE.PlaneGeometry(530, 216),
+            new THREE.MeshBasicMaterial({
+                map: this.clockMap,
+                toneMapped: false,
+            }),
+        );
+        clockFace.position.set(-4250, TABLE.up * M + 145, -2624);
+        bed.add(clockFace);
+        bed.add(clockFace);
+        room.add(bed);
+        room.updateMatrixWorld(true);
+        rest(tee, bedding.slice(1), FLOOR, 50);
+        const bedLedge = place('Bed ledge', 18000, 1.668, 5520, -quarter);
+        lit(bedLedge, 'strip', 2.6);
+        place('Ledge books', 18000, 1.668, 3150, -quarter);
+        const ledgePlant = scanned(
+            ['potted_plant_02_pot', 'potted_plant_02_leaves'],
+            0.34 * M,
+        );
+        ledgePlant.name = 'Ledge plant';
+        ledgePlant.position.set(17680, FLOOR + 1.668 * M, 7650);
+        ledgePlant.rotation.y = -1.9;
+        room.add(ledgePlant);
+        const eveningGlow = new THREE.PointLight('#ffb876', 1.1, 9000, 2);
+        eveningGlow.position.set(16700, 900, 5400);
+        room.add(practical(eveningGlow, 'bedside'));
+
+        // --- The door, and somewhere to hang a bag ------------------------
+        place('Entry door', 18000, 0, 12400, -quarter);
+        const transom = place('Doorway transom', 18000, 2.565, 12400, -quarter);
+        // Someone always leaves the hall light on.
+        lit(transom, 'strip', 0.5, 'hall_glass');
+        place('Hook rail', 18000, 1.66, 16250, -quarter);
+        place(
+            'Backpack',
+            17760,
+            1.655,
+            16250,
+            -quarter,
+            'Backpack on its hook',
+        );
+
+        // --- The window seat ---------------------------------------------
+        // A window onto Bangalore. The view follows the real time there
+        // (DayNight.ts): the sun and moon at their actual height, a skyline
+        // that lights up through the evening. It stands well outside the
+        // glass, so it slides past the frame as you move.
+        const window = new THREE.Group();
+        window.name = 'Bangalore window';
+        window.position.set(-18000, WINDOW.y, WINDOW.x);
+        window.rotation.y = quarter;
+        window.add(furniture.piece('Bangalore window', ''));
+        const sky = document.createElement('canvas');
+        sky.width = 2048;
+        sky.height = 1024;
+        const skyContext = sky.getContext('2d')!;
+        const skyMap = new THREE.CanvasTexture(sky);
+        this.paintSky = (state: SkyState) => {
+            paintSky(skyContext, sky.width, sky.height, state, this.skyWeather);
+            skyMap.needsUpdate = true;
+        };
+        skyMap.encoding = THREE.sRGBEncoding;
+        this.skyMaterial = new THREE.MeshBasicMaterial({ map: skyMap });
+        const view = new THREE.Mesh(
+            new THREE.PlaneGeometry(26 * M, 13 * M),
+            this.skyMaterial,
+        );
+        view.name = 'Bangalore';
+        // The horizon (46% up the picture) level with someone standing.
+        view.position.set(0, 1800, -8 * M);
+        view.raycast = () => undefined;
+        window.add(view);
+        // Rain on the window when it is raining in Bangalore (Weather.ts):
+        // a sheet of falling streaks beyond the glass and beads on it, a few
+        // running down. Both are invisible (opacity 0) in dry weather.
+        const streakCanvas = document.createElement('canvas');
+        streakCanvas.width = streakCanvas.height = 512;
+        const sc = streakCanvas.getContext('2d');
+        if (sc) {
+            for (let i = 0; i < 320; i++) {
+                const x = Math.random() * 512,
+                    y = Math.random() * 512,
+                    length = 18 + Math.random() * 42;
+                sc.strokeStyle = `rgba(215,225,238,${0.18 + Math.random() * 0.4})`;
+                sc.lineWidth = 0.8 + Math.random() * 1.1;
+                sc.beginPath();
+                sc.moveTo(x, y);
+                sc.lineTo(x - length * 0.12, y + length);
+                sc.stroke();
+                // Wrap streaks that run off the bottom onto the top.
+                if (y + length > 512) {
+                    sc.beginPath();
+                    sc.moveTo(x, y - 512);
+                    sc.lineTo(x - length * 0.12, y - 512 + length);
+                    sc.stroke();
+                }
             }
         }
-        for (let i = 0; i < 4; i++)
-            box(
-                1500 - i * 80,
-                110,
-                650,
-                [cream, red, blue, black][i],
-                -8500,
-                FLOOR + 1800 + i * 110,
-                -5200,
+        const streakMap = new THREE.CanvasTexture(streakCanvas);
+        streakMap.wrapS = streakMap.wrapT = THREE.RepeatWrapping;
+        streakMap.repeat.set(3, 2.2);
+        const streaks = new THREE.MeshBasicMaterial({
+            map: streakMap,
+            transparent: true,
+            opacity: 0,
+            depthWrite: false,
+        });
+        const rainSheet = new THREE.Mesh(
+            new THREE.PlaneGeometry(9000, 7000),
+            streaks,
+        );
+        rainSheet.name = 'Rain outside the window';
+        rainSheet.position.z = -900;
+        rainSheet.raycast = () => undefined;
+        window.add(rainSheet);
+        const beadCanvas = document.createElement('canvas');
+        beadCanvas.width = 512;
+        beadCanvas.height = 400;
+        const beadMap = new THREE.CanvasTexture(beadCanvas);
+        const beads = new THREE.MeshBasicMaterial({
+            map: beadMap,
+            transparent: true,
+            opacity: 0,
+            depthWrite: false,
+        });
+        const glassBeads = new THREE.Mesh(
+            new THREE.PlaneGeometry(6900, 5400),
+            beads,
+        );
+        glassBeads.name = 'Raindrops on the glass';
+        glassBeads.position.z = -445;
+        glassBeads.raycast = () => undefined;
+        window.add(glassBeads);
+        this.rainLayers = {
+            streaks,
+            beads,
+            beadCanvas,
+            runs: Array.from({ length: 14 }, () => ({
+                x: Math.random() * 512,
+                y: Math.random() * 400,
+                speed: 25 + Math.random() * 60,
+                r: 1.6 + Math.random() * 1.6,
+            })),
+            drawn: -1,
+        };
+        // The panes: a ghost of the room at night, next to nothing by day.
+        const pane = new THREE.Mesh(
+            new THREE.PlaneGeometry(6500, 5000),
+            furniture.material('glass'),
+        );
+        pane.name = 'Window glass';
+        pane.position.z = -440;
+        pane.raycast = () => undefined;
+        window.add(pane);
+        room.add(window);
+        place('Curtain rod', -18000, 2.785, WINDOW.x, quarter);
+        // Floor-length linen on brass rings.
+        for (const side of [-1, 1]) {
+            const curtain = place(
+                side < 0 ? 'Curtain left' : 'Curtain right',
+                -18000 + 0.155 * M,
+                0.012,
+                WINDOW.x,
+                quarter,
+                'Curtain',
             );
-        // (The football lives on the floor now, for Begu: Football.ts.)
+            const hung = new THREE.Group();
+            hung.position.copy(curtain.position);
+            hung.rotation.copy(curtain.rotation);
+            curtain.position.set(side * CURTAIN.open, 0, 0);
+            curtain.rotation.set(0, 0, 0);
+            hung.add(curtain);
+            room.add(hung);
+            this.curtains.push({ mesh: curtain, side, open: CURTAIN.open });
+        }
+        place('Window seat', -17150, 0, WINDOW.x, quarter);
+        place('Seat cushions', -17150, 0, WINDOW.x, quarter);
+        // Moonlight through the window: a cool, narrow spill across the bench and
+        // floor so the left wall reads as an opening, not a painted rectangle.
+        const moon = new THREE.SpotLight(
+            '#9fb8e6',
+            1.4,
+            26000,
+            Math.PI / 5,
+            0.6,
+            1.4,
+        );
+        // Sunlight by day, moonlight by night (see `lighting`).
+        moon.name = 'Window moonlight';
+        moon.position.set(-20500, 9800, 6200);
+        moon.target.position.set(-9500, FLOOR, 7200);
+        room.add(moon, moon.target);
+        this.moon = moon;
+
+        // --- The TV wall -------------------------------------------------
+        const media = new THREE.Group();
+        media.name = 'Match night media wall';
+        media.position.set(0, 1400, 18500);
+        media.rotation.y = Math.PI;
+        media.add(furniture.piece('Wall mounted TV frame'));
+        this.matchBoard = new MatchBoard();
+        const screen = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.392 * M, 1.342 * M),
+            glowing(
+                new THREE.MeshBasicMaterial({
+                    map: this.matchBoard.map,
+                    toneMapped: false,
+                }),
+                'tv',
+            ),
+        );
+        screen.position.set(0, 0.0045 * M, 0.0625 * M);
+        media.add(screen);
+        room.add(media);
+        // Confido Health's new logo above the TV, lit like a neon sign: it shares
+        // the TV's switch, so it goes dark for Good night.
+        const neon = confidoNeon();
+        glowing(neon.material, 'neon');
+        neon.position.set(0, 5000, 18440);
+        neon.rotation.y = Math.PI;
+        room.add(neon);
+        // A lit TV spills cool light onto the console and the floor before it.
+        const tvGlow = new THREE.PointLight('#8fb7ff', 0.9, 9000, 2);
+        tvGlow.name = 'TV glow';
+        tvGlow.position.set(0, 1400, 16200);
+        room.add(practical(tvGlow, 'tv'));
+        const sideboard = place(
+            'Media console',
+            0,
+            0,
+            MEDIA_CONSOLE.z,
+            Math.PI,
+        );
+        sideboard.add(furniture.piece('Tambour doors', '', false));
+        for (const side of [-1, 1]) {
+            place(
+                'Tower speaker',
+                side * 6400,
+                0,
+                17450,
+                Math.PI + side * 0.2,
+                `Tower speaker (${side < 0 ? 'left' : 'right'})`,
+            );
+            // Felt takes the echo off the bare wall beside the shirts.
+            for (const x of [11250, 13850])
+                place('Felt panel', side * x, 1.4, 18500, Math.PI);
+        }
+
         // Matching shadow boxes flank the TV on a shared centerline.
-        const jerseyBacking = material('#24272c');
         for (const [x, texture, name, caption, outline] of [
             [
                 7600,
@@ -979,19 +1292,17 @@ export default class Environment {
         ] as const) {
             const frame = new THREE.Group();
             frame.name = `${name} jersey frame`;
-            frame.position.set(x, 1900, 18100);
+            // Their tops line up with the TV's.
+            frame.position.set(x, 1770, 18500);
             frame.rotation.y = Math.PI;
-            frame.add(box(2800, 3750, 160, black, 0, 0, 0, 35));
-            const backing = box(2570, 3520, 12, jerseyBacking, 0, 0, 87);
-            backing.name = `${name} jersey backing`;
-            frame.add(backing);
+            frame.add(furniture.piece('Jersey frame', ''));
             // Trace the garment silhouette in photo UVs; original image pixels stay intact.
             const ys = outline.map((point) => point[1]);
             const centerY = (Math.min(...ys) + Math.max(...ys)) / 2;
             const xs = outline.map((point) => point[0]);
             const scale = Math.min(
-                2610 / (Math.max(...ys) - Math.min(...ys)),
-                2430 / (Math.max(...xs) - Math.min(...xs)),
+                2380 / (Math.max(...ys) - Math.min(...ys)),
+                2180 / (Math.max(...xs) - Math.min(...xs)),
             );
             const silhouette = new THREE.ShapeGeometry(
                 new THREE.Shape(
@@ -1012,6 +1323,8 @@ export default class Environment {
                     vertices.getX(i) / scale + 0.5,
                     1 - centerY + vertices.getY(i) / scale,
                 );
+            // The cloth lies in soft waves over its board.
+            const relief = silhouette.attributes.position;
             const shirt = new THREE.Mesh(
                 silhouette,
                 new THREE.MeshStandardMaterial({
@@ -1019,587 +1332,87 @@ export default class Environment {
                     roughness: 0.9,
                 }),
             );
+            for (let i = 0; i < relief.count; i++)
+                relief.setZ(
+                    i,
+                    14 * Math.cos((relief.getX(i) / 1100) * quarter),
+                );
             shirt.name = `${name} Messi 10 jersey`;
-            shirt.position.set(0, 180, 105);
+            shirt.position.set(0, 230, 62);
             frame.add(shirt);
-            frame.add(label(caption, 2350, 230, 0, -1520, 109));
-            frame.traverse((part) => {
-                part.castShadow = false;
-            });
+            const plate = new THREE.Mesh(
+                new THREE.PlaneGeometry(820, 120),
+                engraved(caption),
+            );
+            plate.name = `${name} caption`;
+            plate.position.set(0, -0.454 * M, 0.0215 * M);
+            frame.add(plate);
             room.add(frame);
         }
-        // Fabric flag uses the club's original crest, with modeled folds.
-        const flagCanvas = document.createElement('canvas');
-        flagCanvas.width = 1024;
-        flagCanvas.height = 640;
-        const ctx = flagCanvas.getContext('2d')!;
-        for (let i = 0; i < 5; i++) {
-            ctx.fillStyle = i % 2 ? '#9f173d' : '#153c78';
-            ctx.fillRect(i * 205, 0, 205, 640);
-        }
-        ctx.drawImage(
-            app.resources.items.texture.barcaCrest.image,
-            326,
-            112,
-            372,
-            380,
-        );
-        const flagMap = new THREE.CanvasTexture(flagCanvas);
-        flagMap.encoding = THREE.sRGBEncoding;
-        const flagGeometry = new THREE.PlaneGeometry(7800, 4875, 60, 20);
-        const positions = flagGeometry.attributes.position;
-        for (let i = 0; i < positions.count; i++) {
-            const x = positions.getX(i),
-                y = positions.getY(i);
-            positions.setZ(
-                i,
-                Math.sin(x * 0.007) * 38 +
-                    Math.cos(x * 0.002) * (2437.5 - y) * 0.028,
-            );
-        }
-        flagGeometry.computeVertexNormals();
-        const flag = new THREE.Mesh(
-            flagGeometry,
-            new THREE.MeshStandardMaterial({
-                map: flagMap,
-                roughness: 0.96,
-                side: THREE.DoubleSide,
-            }),
-        );
-        flag.name = 'FC Barcelona flag';
-        // Clear the slat trim even at the deepest fabric fold.
-        flag.position.set(-550, 1900, BACK + 320);
-        room.add(flag);
-        box(7950, 55, 80, brass, -550, 4365, flag.position.z);
-        // (The "MÉS QUE UN CLUB" caption sat where the desk now stands.)
-        // The collection is left around the room rather than framed on the walls:
-        // single sleeves propped on shelves, consoles and skirting for anyone
-        // who looks twice. Each sits on the surface named beside it.
-        const SLEEVE = 620;
+
+        // The collection is left around the room rather than framed on the
+        // walls: singles propped where someone put them down, for anyone who
+        // looks twice. Each stands on the surface named beside it.
+        const SLEEVE = 0.18 * M;
+        const stood = (up: number) => FLOOR + up * M + SLEEVE / 2 - 4;
         for (const [texture, x, y, z, turn, lean] of [
-            ['poster_yeezus', -6700, FLOOR + 2000, -5050, 0.16, -0.16], // bookshelf, middle shelf
-            ['poster_rodeo', -13750, FLOOR + 1880, -6200, 0, -0.15], // record cabinet, beside the turntable
-            ['poster_honestly', -9150, FLOOR + 5050, -5050, -0.12, -0.14], // bookshelf, top shelf
-            ['poster_tlop', -4400, FLOOR + 1935, 17700, Math.PI, -0.13], // media console, left end
+            ['poster_yeezus', -6560, stood(0.512), -5870, 0.12, -0.14], // bookcase, beside the big books
+            ['poster_honestly', -9250, stood(1.436), -6080, 0.1, -0.14], // bookcase, on top
+            ['poster_rodeo', -14500, stood(1.123), -6390, 0, -0.12], // the record ledge
+            ['poster_mbdtf', -12300, stood(1.123), -6390, 0, -0.12], // the record ledge
+            ['poster_tlop', -4700, stood(0.4925), 17700, Math.PI, -0.13], // media console, left end
             [
                 'poster_currents',
-                6400,
-                FLOOR + 3160,
-                17400,
-                Math.PI - 0.2,
-                -0.12,
-            ], // on the right speaker tower
+                4900,
+                stood(0.4925),
+                17700,
+                Math.PI - 0.15,
+                -0.13,
+            ], // media console, right end
             [
                 'poster_melodicblue',
-                -16700,
-                FLOOR + 1275,
-                4100,
-                Math.PI / 2 - 0.25,
-                -0.15,
-            ], // window bench
-            ['poster_blonde', 17520, 2360, 5600, -Math.PI / 2, -0.15], // right-wall ledge
-            ['poster_808s', 15480, FLOOR + 310, 1410, -Math.PI / 2, -0.18], // floor, against the bedside table
-            ['poster_jackboys', 17500, FLOOR + 310, -2400, -Math.PI / 2, -0.18], // skirting, by the mirror
+                -17560,
+                stood(0.445),
+                3650,
+                quarter - 0.3,
+                -0.16,
+            ], // the window seat
+            ['poster_blonde', 17830, stood(1.668), 5650, -quarter, -0.12], // the ledge over the bed
+            ['poster_808s', 17720, stood(0.48), 9950, -quarter - 0.2, -0.14], // the far bedside table
+            [
+                'poster_jackboys',
+                5760,
+                FLOOR + 0.522 * M + 10,
+                -4640,
+                0.5,
+                -quarter,
+            ], // flat on the reading table
             [
                 'poster_astroworld',
-                pitX0 + 450,
-                tatamiTop + 310,
+                pitX0 + 420,
+                tatamiTop + SLEEVE / 2,
                 tatamiZ0 + TATAMI.depth / 2,
-                Math.PI / 2,
+                quarter,
                 -0.18,
             ], // leather tatami, against the pit's window-side wall
-            ['poster_mbdtf', -15600, FLOOR + 310, -4230, 0.12, -0.2], // floor, against the display cabinet
         ] as const) {
-            const sleeve = box(SLEEVE, SLEEVE, 46, black, x, y, z, 10);
+            const sleeve = box(SLEEVE, SLEEVE, 14, black, x, y, z, 3);
             sleeve.name = `Album sleeve: ${texture}`;
             app.resources.want?.(texture);
             sleeve.rotation.order = 'YXZ';
             sleeve.rotation.set(lean, turn, 0);
             const cover = new THREE.Mesh(
-                new THREE.PlaneGeometry(SLEEVE - 34, SLEEVE - 34),
+                new THREE.PlaneGeometry(SLEEVE - 4, SLEEVE - 4),
                 new THREE.MeshStandardMaterial({
                     map: app.resources.items.texture[texture],
-                    roughness: 0.92,
+                    roughness: 0.7,
                 }),
             );
-            cover.position.z = 25;
+            cover.position.z = 7.6;
             sleeve.add(cover);
         }
-        const memorabilia = new THREE.SpotLight(
-            '#ffebcb',
-            1.8,
-            15000,
-            0.85,
-            0.6,
-            1.5,
-        );
-        memorabilia.position.set(1000, 5800, -1500);
-        memorabilia.target.position.set(500, 1600, BACK);
-        room.add(practical(memorabilia, 'picture'), memorabilia.target);
-        // An architect's lamp on the desk's back corner, reaching over the
-        // notebook. Click it (or the floor lamp) to switch it.
-        const deskBulb = glowing(
-            new THREE.MeshStandardMaterial({
-                color: '#f6ead6',
-                emissive: '#ffd9a0',
-                emissiveIntensity: 1.4,
-                roughness: 0.5,
-            }),
-            'deskLamp',
-        );
-        const desked = deskLamp(deskBulb);
-        desked.lamp.name = 'Desk lamp';
-        desked.lamp.position.set(-3300, -452, -850 + DESK_Z);
-        desked.lamp.rotation.y = -0.74;
-        room.add(desked.lamp);
-        desked.lamp.updateMatrixWorld(true);
-        const deskLight = new THREE.SpotLight(
-            '#ffcf95',
-            2.4,
-            6500,
-            0.72,
-            0.75,
-            2,
-        );
-        deskLight.name = 'Desk lamp light';
-        deskLight.castShadow = false;
-        deskLight.position.copy(
-            desked.lamp.localToWorld(desked.bulbAt.clone()),
-        );
-        deskLight.target.position.copy(
-            desked.lamp.localToWorld(desked.aim.clone()),
-        );
-        room.add(practical(deskLight, 'deskLamp'), deskLight.target);
-        // A wall clock on Bangalore time, just right of the flag.
-        const clock = (this.clock = wallClock(720));
-        clock.group.name = 'Bangalore wall clock';
-        clock.group.position.set(5200, 2500, BACK + 6);
-        room.add(clock.group);
-        // The flag sits right behind the laptop: its lights ease down while the
-        // visitor is on the Mac so the crest stops competing with the screen.
-        const flagLights = [memorabilia, wallWash].map((light) => ({
-            light,
-            full: light.intensity,
-        }));
-        this.flagLightScale = 1;
-        this.flagLightTarget = 1;
-        this.flagLights = flagLights;
-        bus.on('enterMonitor', () => (this.flagLightTarget = 0.25));
-        bus.on('leftMonitor', () => (this.flagLightTarget = 1));
-        // Good night: every lamp, strip and screen fades out and the curtains
-        // close (see `lighting`). Lights only ever change intensity, never
-        // visibility: toggling a light recompiles every shader in the room,
-        // which was the second-long freeze.
-        this.sleep = this.sleepTarget = 0;
-        bus.on('goodNight', (asleep: boolean) => {
-            this.sleepTarget = asleep ? 1 : 0;
-            // Good Night puts every lamp out and morning hands them back to
-            // the room; a click in between still switches one on to read by.
-            for (const lamp of Object.values(this.switches ?? {}))
-                lamp.manual = null;
-        });
 
-        // A window onto Bangalore and a reading bench give the left wall a
-        // purpose. The view follows the real time in Bangalore (DayNight.ts):
-        // the sun and moon at their actual height, a skyline that lights up
-        // through the evening.
-        const window = new THREE.Group();
-        window.name = 'Bangalore window';
-        window.position.set(-17800, 2900, 6200);
-        window.rotation.y = Math.PI / 2;
-        window.add(box(7200, 5700, 140, black, 0, 0, 0));
-        const sky = document.createElement('canvas');
-        sky.width = 1024;
-        sky.height = 768;
-        const skyContext = sky.getContext('2d')!;
-        const skyMap = new THREE.CanvasTexture(sky);
-        this.paintSky = (state: SkyState) => {
-            paintSky(skyContext, 1024, 768, state, this.skyWeather);
-            skyMap.needsUpdate = true;
-        };
-        skyMap.encoding = THREE.sRGBEncoding;
-        this.skyMaterial = new THREE.MeshBasicMaterial({ map: skyMap });
-        window.add(
-            new THREE.Mesh(
-                new THREE.PlaneGeometry(6900, 5400),
-                this.skyMaterial,
-            ),
-        );
-        window.children[window.children.length - 1].position.z = 76;
-        // Rain on the window when it is raining in Bangalore (Weather.ts):
-        // a sheet of falling streaks beyond the glass and beads on it, a few
-        // running down. Both are invisible (opacity 0) in dry weather.
-        const streakCanvas = document.createElement('canvas');
-        streakCanvas.width = streakCanvas.height = 512;
-        const sc = streakCanvas.getContext('2d');
-        if (sc) {
-            for (let i = 0; i < 320; i++) {
-                const x = Math.random() * 512,
-                    y = Math.random() * 512,
-                    length = 18 + Math.random() * 42;
-                sc.strokeStyle = `rgba(215,225,238,${0.18 + Math.random() * 0.4})`;
-                sc.lineWidth = 0.8 + Math.random() * 1.1;
-                sc.beginPath();
-                sc.moveTo(x, y);
-                sc.lineTo(x - length * 0.12, y + length);
-                sc.stroke();
-                // Wrap streaks that run off the bottom onto the top.
-                if (y + length > 512) {
-                    sc.beginPath();
-                    sc.moveTo(x, y - 512);
-                    sc.lineTo(x - length * 0.12, y - 512 + length);
-                    sc.stroke();
-                }
-            }
-        }
-        const streakMap = new THREE.CanvasTexture(streakCanvas);
-        streakMap.wrapS = streakMap.wrapT = THREE.RepeatWrapping;
-        streakMap.repeat.set(3, 2.2);
-        const streaks = new THREE.MeshBasicMaterial({
-            map: streakMap,
-            transparent: true,
-            opacity: 0,
-            depthWrite: false,
-        });
-        const rainSheet = new THREE.Mesh(
-            new THREE.PlaneGeometry(6900, 5400),
-            streaks,
-        );
-        rainSheet.name = 'Rain outside the window';
-        rainSheet.position.z = 84;
-        rainSheet.raycast = () => undefined;
-        window.add(rainSheet);
-        const beadCanvas = document.createElement('canvas');
-        beadCanvas.width = 512;
-        beadCanvas.height = 400;
-        const beadMap = new THREE.CanvasTexture(beadCanvas);
-        const beads = new THREE.MeshBasicMaterial({
-            map: beadMap,
-            transparent: true,
-            opacity: 0,
-            depthWrite: false,
-        });
-        const glassBeads = new THREE.Mesh(
-            new THREE.PlaneGeometry(6900, 5400),
-            beads,
-        );
-        glassBeads.name = 'Raindrops on the glass';
-        glassBeads.position.z = 92;
-        glassBeads.raycast = () => undefined;
-        window.add(glassBeads);
-        this.rainLayers = {
-            streaks,
-            beads,
-            beadCanvas,
-            runs: Array.from({ length: 14 }, () => ({
-                x: Math.random() * 512,
-                y: Math.random() * 400,
-                speed: 25 + Math.random() * 60,
-                r: 1.6 + Math.random() * 1.6,
-            })),
-            drawn: -1,
-        };
-        window.add(box(60, 5400, 75, black, 0, 0, 120));
-        window.add(box(6900, 65, 75, black, 0, -450, 120));
-        window.add(box(7600, 100, 430, wood, 0, -2890, 120));
-        // Plain heavy linen: a printed pattern at this scale read as noise, and
-        // the pleats carry the shape on their own.
-        const curtainGeometry = new THREE.PlaneGeometry(1640, 6500, 40, 12);
-        const cp = curtainGeometry.attributes.position;
-        for (let i = 0; i < cp.count; i++)
-            cp.setZ(i, Math.cos(cp.getX(i) * 0.021) * 90);
-        curtainGeometry.computeVertexNormals();
-        const curtainMaterial = new THREE.MeshStandardMaterial({
-            color: '#9a8f7c',
-            roughness: 1,
-            side: THREE.DoubleSide,
-        });
-        for (const side of [-1, 1]) {
-            const curtain = new THREE.Mesh(curtainGeometry, curtainMaterial);
-            curtain.name = 'Curtain';
-            curtain.position.set(side * 3760, -100, 250);
-            curtain.castShadow = true;
-            window.add(curtain);
-            this.curtains.push({ mesh: curtain, side, open: 3760 });
-        }
-        room.add(window);
-        // Moonlight through the window: a cool, narrow spill across the bench and
-        // floor so the left wall reads as an opening, not a painted rectangle.
-        const moon = new THREE.SpotLight(
-            '#9fb8e6',
-            1.4,
-            26000,
-            Math.PI / 5,
-            0.6,
-            1.4,
-        );
-        // Sunlight by day, moonlight by night (see `lighting`).
-        moon.name = 'Window moonlight';
-        moon.position.set(-20500, 9800, 6200);
-        moon.target.position.set(-9500, FLOOR, 7200);
-        room.add(moon, moon.target);
-        this.moon = moon;
-        box(1300, 570, 6400, wood, -16700, FLOOR + 500, 6200, 90);
-        box(1220, 180, 6100, fabric, -16700, FLOOR + 875, 6200, 100);
-
-        // The opposite wall becomes a match-night media corner, visible on a full orbit.
-        const media = new THREE.Group();
-        media.name = 'Match night media wall';
-        media.position.set(0, 1900, 18100);
-        media.rotation.y = Math.PI;
-        const mediaFrame = box(9200, 5200, 180, black, 0, 0, 0, 80);
-        mediaFrame.name = 'Wall mounted TV frame';
-        // Outside the desk light's shadow frustum, this frame cast a detached triangular shadow on the floor.
-        mediaFrame.castShadow = false;
-        media.add(mediaFrame);
-        this.matchBoard = new MatchBoard();
-        const screen = new THREE.Mesh(
-            new THREE.PlaneGeometry(8800, 4800),
-            glowing(
-                new THREE.MeshBasicMaterial({
-                    map: this.matchBoard.map,
-                    toneMapped: false,
-                }),
-                'tv',
-            ),
-        );
-        screen.position.z = 96;
-        media.add(screen);
-        room.add(media);
-        // Confido Health's new logo above the TV, lit like a neon sign: it shares
-        // the TV's switch, so it goes dark for Good night.
-        const neon = confidoNeon();
-        glowing(neon.material, 'tv');
-        neon.position.set(0, 5700, 18440);
-        neon.rotation.y = Math.PI;
-        room.add(neon);
-        // A lit TV spills cool light onto the console and the floor in front of it.
-        const tvGlow = new THREE.PointLight('#8fb7ff', 0.9, 9000, 2);
-        tvGlow.name = 'TV glow';
-        tvGlow.position.set(0, 1900, 16200);
-        room.add(practical(tvGlow, 'tv'));
-        box(
-            11000,
-            1250,
-            MEDIA_CONSOLE.depth,
-            wood,
-            0,
-            FLOOR + 1000,
-            MEDIA_CONSOLE.z,
-            100,
-        ).name = 'Media console';
-        for (const x of [-3750, 0, 3750]) {
-            box(3530, 1030, 35, black, x, FLOOR + 1000, 16200, 30);
-            box(700, 40, 80, brass, x, FLOOR + 1330, 16160);
-        }
-        for (const x of [-4700, 4700])
-            box(100, 400, 1200, black, x, FLOOR + 200, 17100);
-        // Floor-standing tower speakers either side of the console, toed in
-        // toward the pit: lacquered walnut, black baffle, four drivers.
-        const veneer = new THREE.MeshPhysicalMaterial({
-            color: '#4f3322',
-            roughness: 0.42,
-            clearcoat: 0.35,
-            clearcoatRoughness: 0.4,
-        });
-        for (const x of [-6400, 6400]) {
-            const speaker = towerSpeaker(veneer);
-            speaker.name = `Tower speaker (${x < 0 ? 'left' : 'right'})`;
-            speaker.position.set(x, FLOOR, 17500);
-            speaker.rotation.y = x < 0 ? -0.12 : 0.12;
-            room.add(speaker);
-        }
-
-        // Entry door and a small display shelf complete the right-hand view.
-        box(180, 7200, 3300, black, 17880, FLOOR + 3600, 12400).name =
-            'Entry door';
-        box(70, 6890, 2970, wood, 17750, FLOOR + 3450, 12400);
-        box(260, 45, 380, brass, 17670, FLOOR + 3400, 11280, 18);
-        // A high window over the doorway gives the cool key a visible source.
-        box(120, 2300, 3200, black, 17800, 5450, 12400).name =
-            'Doorway transom frame';
-        const transom = new THREE.Mesh(
-            new THREE.PlaneGeometry(2960, 2060),
-            new THREE.MeshBasicMaterial({ map: skyMap, color: '#dfe7f2' }),
-        );
-        transom.name = 'Cool doorway window';
-        transom.rotation.y = -Math.PI / 2;
-        transom.position.set(17730, 5450, 12400);
-        room.add(transom);
-        // The sleeping corner borrows the headboard, mirror and bedside clock from Nihar's room.
-        const bed = new THREE.Group();
-        bed.name = 'Bed and walnut headboard';
-        // Sized off the entry door rather than the sofa: 6600 wide reads as a king
-        // beside a 7200-tall doorway, and the headboard lands flush on the wall.
-        bed.position.set(13400, FLOOR, 5650);
-        bed.rotation.y = -Math.PI / 2;
-        const linen = material('#b2aa9b');
-        const duvet = material('#514047');
-        const frame = box(6600, 560, 8600, wood, 0, 380, 0, 120);
-        bed.add(frame);
-        const mattress = box(6300, 420, 8250, linen, 0, 850, 0, 170);
-        mattress.name = 'Mattress';
-        bed.add(mattress);
-        bed.add(box(6850, 2450, 180, wood, 0, 1330, -4190, 60));
-        for (const x of [-2210, 0, 2210])
-            bed.add(
-                box(2110, 1830, 95, material('#493328'), x, 1560, -4070, 35),
-            );
-        // Soft pillows, slept on: two side by side, the far one pushed up
-        // against the headboard, a third shoved half on top.
-        const pillowCase = new THREE.MeshStandardMaterial({
-            color: '#c9c1b2',
-            roughness: 0.95,
-            envMapIntensity: 0.5,
-        });
-        const bedPillows: THREE.Mesh[] = [];
-        for (const [x, z, yaw, tilt, seed] of [
-            [-1550, -3050, -0.06, -0.18, 1],
-            [1500, -3000, 0.09, -0.1, 2],
-            [900, -2600, 0.32, -0.05, 3],
-        ]) {
-            const pillow = softPillow(2400, 560, 1400, pillowCase, seed);
-            pillow.position.set(x, 1400, z);
-            pillow.rotation.set(tilt, yaw, 0, 'YXZ');
-            bed.add(pillow);
-            bedPillows.push(pillow);
-        }
-        // Backpack dropped on the bed, and a folded tee with a tablet on it.
-        // A proper daypack (Fixtures.ts), not a box: domed body, zips,
-        // front pocket, bottle pockets, straps and a grab handle.
-        const backpack = makeBackpack();
-        backpack.name = 'Backpack on the bed';
-        backpack.position.set(-1500, 1330, 1770);
-        backpack.rotation.set(-0.06, 0.2, 0.03);
-        bed.add(backpack);
-        const tee = new THREE.Group();
-        tee.name = 'Folded tee and tablet';
-        tee.add(box(950, 110, 850, cream, 1570, 1440, 2390, 35));
-        tee.add(box(620, 95, 700, black, 1570, 1540, 2390, 30));
-        bed.add(tee);
-        const bedsideTable = box(1530, 1030, 1530, wood, -4240, 600, -2920, 65);
-        bedsideTable.name = 'Bedside table';
-        bed.add(bedsideTable);
-        bed.add(box(1330, 700, 40, black, -4240, 650, -2130, 25));
-        bed.add(box(380, 35, 70, brass, -4240, 850, -2090));
-        bed.add(box(740, 390, 260, black, -4240, 1330, -2920, 35));
-        const clockCanvas = document.createElement('canvas');
-        clockCanvas.width = 512;
-        clockCanvas.height = 220;
-        this.clockMap = new THREE.CanvasTexture(clockCanvas);
-        this.clockMap.encoding = THREE.sRGBEncoding;
-        const clockFace = new THREE.Mesh(
-            new THREE.PlaneGeometry(650, 265),
-            new THREE.MeshBasicMaterial({
-                map: this.clockMap,
-                toneMapped: false,
-            }),
-        );
-        clockFace.position.set(-4240, 1330, -2785);
-        bed.add(clockFace);
-        room.add(bed);
-        room.updateMatrixWorld(true);
-        for (const pillow of bedPillows)
-            rest(
-                pillow,
-                [
-                    mattress,
-                    ...bedPillows.filter(
-                        (p) =>
-                            p !== pillow &&
-                            p.position.z < pillow.position.z - 100,
-                    ),
-                ],
-                FLOOR,
-                60,
-            );
-        // The duvet is dropped over the mattress as cloth (Lounge.ts
-        // throwBlanket): it drapes off the sides and foot, rumpled where
-        // someone got up; its lighter reverse is turned down under the
-        // pillows, and a striped throw lies crumpled across the foot.
-        // Bed axes: world x = 13400 - bed z, world z = 5650 + bed x.
-        const duvetCloth = new THREE.MeshStandardMaterial({
-            color: '#514047',
-            roughness: 0.95,
-            side: THREE.DoubleSide,
-            vertexColors: true,
-            envMapIntensity: 0.5,
-        });
-        const quilt = new THREE.Mesh(
-            throwBlanket(
-                [mattress, frame],
-                { x: 12100, z: 5650, yaw: 0 },
-                { width: 6500, depth: 7300 },
-                FLOOR,
-                41,
-                false,
-                100,
-            ),
-            duvetCloth,
-        );
-        quilt.name = 'Rumpled burgundy duvet';
-        quilt.castShadow = quilt.receiveShadow = true;
-        room.add(quilt);
-        quilt.updateMatrixWorld(true);
-        const reverse = new THREE.Mesh(
-            throwBlanket(
-                [quilt, mattress],
-                { x: 14900, z: 5650, yaw: 0 },
-                { width: 900, depth: 7200 },
-                FLOOR,
-                43,
-                false,
-                100,
-            ),
-            new THREE.MeshStandardMaterial({
-                color: '#7d6a70',
-                roughness: 0.95,
-                side: THREE.DoubleSide,
-                vertexColors: true,
-                envMapIntensity: 0.5,
-            }),
-        );
-        reverse.name = 'Turned-down duvet';
-        reverse.castShadow = reverse.receiveShadow = true;
-        room.add(reverse);
-        reverse.updateMatrixWorld(true);
-        const footThrow = new THREE.Mesh(
-            throwBlanket(
-                [reverse, quilt, mattress, frame],
-                { x: 10150, z: 5500, yaw: 0.06 },
-                { width: 1500, depth: 7500 },
-                FLOOR,
-                47,
-                true,
-                100,
-            ),
-            new THREE.MeshStandardMaterial({
-                color: '#c0aa87',
-                roughness: 1,
-                side: THREE.DoubleSide,
-                vertexColors: true,
-                envMapIntensity: 0.4,
-            }),
-        );
-        footThrow.name = 'Striped throw at the foot of the bed';
-        footThrow.castShadow = footThrow.receiveShadow = true;
-        room.add(footThrow);
-        footThrow.updateMatrixWorld(true);
-        for (const thing of [backpack, tee])
-            rest(thing, [footThrow, reverse, quilt, mattress], FLOOR, 25);
-        box(
-            70,
-            35,
-            5800,
-            glowing(glow('#df4852'), 'strip'),
-            17550,
-            FLOOR + 650,
-            5650,
-        );
-        const bedsideGlow = new THREE.PointLight('#b36f68', 0.9, 9000, 2);
-        bedsideGlow.position.set(16320, FLOOR + 900, 1410);
-        room.add(practical(bedsideGlow, 'strip'));
-
+        // --- Graduation, on the floor by the window ------------------------
         const rugMap = app.resources.items.texture.graduationRug;
         rugMap.anisotropy = 8;
         // Fine, irregular pile catches the light without altering the printed album artwork.
@@ -1615,26 +1428,6 @@ export default class Environment {
         pile.minFilter = THREE.LinearMipmapLinearFilter;
         pile.generateMipmaps = true;
         pile.needsUpdate = true;
-        const plaster = pile.clone();
-        plaster.wrapS = plaster.wrapT = THREE.RepeatWrapping;
-        plaster.repeat.set(5, 3);
-        charcoal.bumpMap = plaster;
-        charcoal.bumpScale = 24;
-        const navyPile = pile.clone();
-        navyPile.wrapS = navyPile.wrapT = THREE.RepeatWrapping;
-        navyPile.repeat.set(6, 4);
-        const rugWeave = wovenFabric();
-        rugWeave.map.repeat.set(26, 17);
-        deskRug.material = new THREE.MeshPhysicalMaterial({
-            color: '#5a6d83',
-            map: rugWeave.map,
-            roughness: 1,
-            bumpMap: navyPile,
-            bumpScale: 26,
-            sheen: 0.6,
-            sheenRoughness: 1,
-            sheenColor: new THREE.Color('#4a5670'),
-        });
         // Nihar's real rug is a thin printed pile mat: the whole poster, a dark
         // bound edge and softened corners, no fringe. Square corners on a flat
         // plane over a cream box read as paper lying on the floor.
@@ -1736,204 +1529,6 @@ export default class Environment {
         graduation.receiveShadow = true;
         room.add(graduation);
         shell(graduation, 'floor');
-        shell(deskRug, 'floor');
-
-        const mirror = new THREE.Group();
-        mirror.name = 'Standing full length mirror';
-        mirror.position.set(17730, FLOOR + 2950, -1510);
-        mirror.rotation.y = -Math.PI / 2;
-        mirror.add(box(1830, 5900, 140, wood, 0, 0, 0, 70));
-        // A live Reflector re-rendered the whole room every frame (+100 draw
-        // calls, ~40% of frame time). Instead the mirror shows a snapshot of
-        // the room (`updateMirror`): a cube map taken in front of the glass
-        // and re-taken only when the lighting changes, drawn with box
-        // projection so walls and furniture land where they should. Until
-        // the first snapshot (and if the tier takes none), it reflects the
-        // generic studio env map, dimmed with the room's light level.
-        this.mirror = new THREE.MeshBasicMaterial({
-            color: 0x9aa3ab,
-            envMap: app.scene?.environment ?? null,
-            reflectivity: 1,
-        });
-        const glass = new THREE.Mesh(
-            new THREE.PlaneGeometry(1600, 5650),
-            this.mirror,
-        );
-        glass.position.z = 76;
-        mirror.add(glass);
-        room.add(mirror);
-        this.mirrorGroup = mirror;
-        this.mirrorGlass = glass;
-        // A lost context loses the snapshot too: take a new one.
-        app.renderer?.instance?.domElement.addEventListener(
-            'webglcontextrestored',
-            () => {
-                this.mirrorShows = '';
-                this.scheduleMirror('');
-            },
-        );
-        // Wardrobe and a bedside ledge make this a lived-in bedroom, not an empty display set.
-        box(4550, 6200, 1350, wood, 13500, FLOOR + 3100, -5700, 70).name =
-            'Walnut wardrobe';
-        for (const x of [12360, 14640]) {
-            box(
-                2150,
-                5910,
-                80,
-                material('#453027'),
-                x,
-                FLOOR + 3100,
-                -4975,
-                30,
-            );
-            box(
-                45,
-                1050,
-                80,
-                brass,
-                x + (x < 13500 ? 820 : -820),
-                FLOOR + 3200,
-                -4910,
-                16,
-            );
-        }
-        box(670, 100, 6150, wood, 17570, 2000, 5800, 28).name =
-            'Bedside wall ledge';
-        for (let i = 0; i < 7; i++)
-            box(
-                490,
-                1100 + (i % 3) * 110,
-                140,
-                [blue, red, cream, fabric][i % 4],
-                17520,
-                2630,
-                3710 + i * 170,
-                12,
-            );
-        const ledgePlant = scanned(
-            ['potted_plant_02_pot', 'potted_plant_02_leaves'],
-            0.38 * M,
-        );
-        ledgePlant.name = 'Ledge plant';
-        ledgePlant.position.set(17560, 2050, 7300);
-        ledgePlant.rotation.y = -1.9;
-        room.add(ledgePlant);
-        const eveningGlow = new THREE.PointLight('#d4ab91', 1.1, 9000, 2);
-        eveningGlow.position.set(16900, 1800, 5400);
-        room.add(practical(eveningGlow, 'lamp'));
-        // Move the case, wheels and telescopic handle together, clear of the bedside table.
-        const luggage = new THREE.Group();
-        luggage.name = 'Travel suitcase';
-        luggage.position.set(14600, FLOOR, -350);
-        // A ribbed hard-shell spinner (Fixtures.ts): shells, zip band,
-        // telescopic handle, carry handles, lock and twin-wheel casters.
-        luggage.add(
-            spinnerSuitcase('#4c3038', {
-                width: 1330,
-                height: 1760,
-                depth: 850,
-            }),
-        );
-        room.add(luggage);
-
-        // A dedicated listening surface: sleeve, 12-inch record, platter and tonearm.
-        box(5600, 1370, 1900, wood, -13250, FLOOR + 885, -5390, 55).name =
-            'Display cabinet';
-        for (const x of [-14640, -11860])
-            box(2620, 1160, 40, black, x, FLOOR + 900, -4420, 18);
-        const turntable = new THREE.Group();
-        turntable.name = 'Walnut record player';
-        turntable.position.set(-12050, FLOOR + 1570, -5390);
-        for (const x of [-1040, 1040])
-            for (const z of [-650, 650])
-                turntable.add(cylinder(100, 80, black, x, 40, z));
-        turntable.add(box(2600, 160, 1780, wood, 0, 160, 0, 45));
-        turntable.add(box(2530, 12, 1710, black, 0, 246, 0, 25));
-        const silver = new THREE.MeshStandardMaterial({
-            color: '#a4a9ad',
-            metalness: 0.75,
-            roughness: 0.3,
-        });
-        turntable.add(cylinder(760, 65, silver, -400, 280, 0));
-        this.record = new THREE.Group();
-        this.record.name = 'Spinning vinyl';
-        this.record.position.set(-400, 313, 0);
-        this.recordMaterial = material('#08090b', 0.27);
-        this.record.add(cylinder(735, 12, this.recordMaterial, 0, 6, 0));
-        const grooveMaterial = material('#25272b', 0.35);
-        for (let radius = 270; radius < 720; radius += 24) {
-            const groove = new THREE.Mesh(
-                new THREE.TorusGeometry(radius, 1.5, 3, 96),
-                grooveMaterial,
-            );
-            groove.rotation.x = -Math.PI / 2;
-            groove.position.y = 13;
-            this.record.add(groove);
-        }
-        const textures = app.resources.items.texture;
-        this.recordArtwork = Object.fromEntries(
-            Object.keys(ALBUMS).map((id) => [
-                id,
-                {
-                    sleeve: textures[`poster_${id}`],
-                    label: textures[`${id}Vinyl`],
-                    color: id === 'jackboys' ? '#008fcf' : '#08090b',
-                },
-            ]),
-        );
-        const albumMap = this.recordArtwork.mbdtf.sleeve;
-        app.resources.want?.('poster_mbdtf');
-        app.resources.want?.('mbdtfVinyl');
-        const recordLabel = (this.recordLabel = new THREE.Mesh(
-            new THREE.CircleGeometry(244, 64),
-            new THREE.MeshStandardMaterial({
-                map: this.recordArtwork.mbdtf.label,
-                roughness: 0.8,
-            }),
-        ));
-        recordLabel.name = 'Current vinyl label';
-        recordLabel.rotation.x = -Math.PI / 2;
-        recordLabel.position.y = 14;
-        this.record.add(recordLabel);
-        turntable.add(this.record);
-        turntable.add(cylinder(15, 58, silver, -400, 340, 0));
-        turntable.add(cylinder(110, 180, silver, 910, 342, -600));
-        const armPoints = [
-            new THREE.Vector3(910, 444, -740),
-            new THREE.Vector3(910, 444, -520),
-            new THREE.Vector3(390, 374, 230),
-            new THREE.Vector3(140, 360, 400),
-        ];
-        for (let i = 1; i < armPoints.length; i++) {
-            const start = armPoints[i - 1],
-                end = armPoints[i];
-            const arm = cylinder(22, start.distanceTo(end), silver, 0, 0, 0);
-            arm.position.copy(start).add(end).multiplyScalar(0.5);
-            arm.quaternion.setFromUnitVectors(
-                new THREE.Vector3(0, 1, 0),
-                end.clone().sub(start).normalize(),
-            );
-            turntable.add(arm);
-        }
-        turntable.add(box(145, 50, 205, black, 140, 360, 400, 12));
-        turntable.add(box(12, 12, 12, silver, 140, 333, 420));
-        turntable.add(cylinder(75, 210, black, 910, 444, -740));
-        turntable.add(cylinder(55, 20, silver, 1080, 262, 670));
-        turntable.add(cylinder(12, 6, glow('#78bd9c'), 950, 257, 670));
-        room.add(turntable);
-        const sleeve = new THREE.Group();
-        sleeve.name = 'Current album sleeve';
-        sleeve.position.set(-15040, FLOOR + 1590, -5390);
-        sleeve.rotation.x = -Math.PI / 2;
-        sleeve.add(box(1800, 1800, 40, black, 0, 0, 0, 8));
-        const cover = (this.sleeveCover = new THREE.Mesh(
-            new THREE.PlaneGeometry(1800, 1800),
-            new THREE.MeshStandardMaterial({ map: albumMap, roughness: 0.9 }),
-        ));
-        cover.position.z = 22;
-        sleeve.add(cover);
-        room.add(sleeve);
-        label('ON ROTATION', 1950, 220, -12050, FLOOR + 1260, -4390);
 
         // The Dune (qasimroy, CC BY 4.0; static/licenses/models.txt), sunk into
         // the conversation pit. Its continuous backrest runs along the desk and
@@ -2001,38 +1596,23 @@ export default class Environment {
             const baked = bakeDune(turned);
             // Upholstery: folds and seams sink into shadow (~7 cm reach).
             shadeCreases(baked, 0.07 * S, 0.55);
-            // Woven wool: UVs span the ensemble once, so 22 repeats give
-            // ~11 cm tiles of 16 yarns, as colour and a normal map. The
-            // model's fine twill (~28 cm tiles) stays on as the bump.
-            const weave = wovenFabric();
-            for (const t of [weave.map, weave.normalMap]) t.repeat.set(22, 22);
-            const bump = app.resources.items.texture.duneFabricBump;
-            if (bump) {
-                bump.encoding = THREE.LinearEncoding;
-                bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
-                bump.repeat.set(10, 10);
-                bump.needsUpdate = true;
-            }
-            const duneFabric = new THREE.MeshPhysicalMaterial({
-                color: DUNE_COLOR,
-                map: weave.map,
-                normalMap: weave.normalMap,
-                normalScale: new THREE.Vector2(0.75, 0.75),
-                vertexColors: true,
-                roughness: 0.94,
-                bumpMap: bump,
-                bumpScale: 1.2,
-                sheen: 0.6,
-                sheenRoughness: 0.55,
-                sheenColor: new THREE.Color('#9fb1c9').convertSRGBToLinear(),
-            });
+            // The same scanned wool as the rug's, a shade lighter. The model's
+            // UVs span the ensemble (2.5 m) once.
+            const wool = furniture.material('wool_navy');
+            const { uv } = baked.attributes;
+            for (let i = 0; i < uv.count; i++)
+                uv.setXY(i, uv.getX(i) * 9.3, uv.getY(i) * 9.3);
+            const duneFabric = wool.clone();
+            duneFabric.userData = {};
+            duneFabric.color.set(DUNE_COLOR);
+            duneFabric.vertexColors = true;
             lounge.add(splitDune(baked, duneFabric, DUNE_POSES));
         }
         room.add(lounge);
         // Poly Haven's Modern Coffee Table 01 (CC0, concrete and oak) on the
         // tatami in front of the TV-facing seats: turned so its 0.6 m depth
         // sits inside the 0.7 m tatami, a touch off square.
-        const tableX = DUNE_AT.x + 1500;
+        const tableX = DUNE_AT.x + 450;
         const tableZ = tatamiZ0 + TATAMI.depth / 2;
         const oasis = new THREE.Group();
         oasis.name = 'Match night controller table';
@@ -2097,13 +1677,17 @@ export default class Environment {
             if (coffeeScan) rest(pad, [oasis], FLOOR - 2 * S, 0, false, true);
         }
         // The lived-in lounge around the pit's TV end (Lounge.ts).
-        furnishLounge({
+        const lounging = furnishLounge({
             room,
             floor: FLOOR,
             props: app.resources.items.gltfModel.loungeProps?.scene,
             shoes: app.resources.items.gltfModel.spezialModel?.scene,
             sofa: lounge,
+            furniture,
         });
+        const globe = lounging.getObjectByName('Globe lamp');
+        if (globe) lit(globe, 'strip', 3);
+
         // A PlayStation 5 (rtql8d, CC BY 4.0) lying flat on the console under
         // the TV, front to the room. The scan stands upright on its base
         // stand (a separate, very short part), which is removed.
@@ -2140,7 +1724,7 @@ export default class Environment {
         }
         // Front toward the room (-Z), a little off square.
         ps5.rotation.y = Math.PI + 0.04;
-        ps5.position.set(3500, FLOOR + 1625, 16900);
+        ps5.position.set(3000, FLOOR + 1627, 16950);
         room.add(ps5);
 
         // A real-size ceiling fan (Poly Haven, CC0; 1.46 m across) with a
@@ -2195,92 +1779,21 @@ export default class Environment {
             M,
         );
         floorPlant.name = 'Window corner plant';
-        floorPlant.position.set(-14600, FLOOR, 13000);
+        floorPlant.position.set(-15700, FLOOR, 12700);
         floorPlant.rotation.y = 0.7;
         room.add(floorPlant);
 
-        // Begu's corner, away from chair wheels and desk legs: a bed big
-        // enough to curl up in (0.73 m across), and his bowl on open floor in
-        // front of the bookshelf, where he can stand to eat.
-        const BEGU_BED = { x: -4650, z: 800 + DESK_Z };
-        // A round plush dog bed: a cushion with a rolled rim he can step
-        // over, a dished middle to curl up in, and a softer inner pad.
-        const lathe = (points: [number, number][], mat: THREE.Material) => {
-            const mesh = new THREE.Mesh(
-                new THREE.LatheGeometry(
-                    points.map(([r, y]) => new THREE.Vector2(r, y)),
-                    72,
-                ),
-                mat,
-            );
-            mesh.position.set(BEGU_BED.x, FLOOR, BEGU_BED.z);
-            mesh.castShadow = mesh.receiveShadow = true;
-            room.add(mesh);
-            return mesh;
-        };
-        const plush = pile.clone();
-        plush.wrapS = plush.wrapT = THREE.RepeatWrapping;
-        plush.repeat.set(4, 2);
-        const beguBed = lathe(
-            [
-                [0, 0],
-                [1080, 0],
-                [1170, 40],
-                [1205, 130],
-                [1195, 210],
-                [1150, 275],
-                [1080, 305],
-                [1000, 300],
-                [930, 265],
-                [860, 225],
-                [600, 205],
-                [0, 200],
-            ],
-            new THREE.MeshPhysicalMaterial({
-                color: '#2f3a4f',
-                roughness: 1,
-                bumpMap: plush,
-                bumpScale: 18,
-                sheen: 0.45,
-                sheenRoughness: 0.7,
-                sheenColor: new THREE.Color('#8894ad'),
-                envMapIntensity: 0.4,
-            }),
-        );
-        beguBed.name = 'Begu bed';
-        // He lies on the pad, not the rim.
-        beguBed.userData.surface = FLOOR + 225;
-        const bedPad = new THREE.Mesh(
-            new THREE.SphereGeometry(1, 48, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-            new THREE.MeshPhysicalMaterial({
-                color: '#8d95a3',
-                roughness: 1,
-                bumpMap: plush,
-                bumpScale: 26,
-                sheen: 0.6,
-                sheenRoughness: 0.8,
-                sheenColor: new THREE.Color('#d9dee8'),
-                envMapIntensity: 0.4,
-            }),
-        );
-        bedPad.name = 'Begu bed cushion';
-        bedPad.scale.set(880, 45, 880);
-        bedPad.position.set(BEGU_BED.x, FLOOR + 196, BEGU_BED.z);
-        bedPad.castShadow = bedPad.receiveShadow = true;
-        room.add(bedPad);
-        const BOWL = { x: -7000, z: 950 + DESK_Z };
-        cylinder(280, 140, brass, BOWL.x, FLOOR + 70, BOWL.z).name =
-            'Begu bowl';
-        cylinder(
-            240,
-            12,
-            material('#5187a0', 0.2),
-            BOWL.x,
-            FLOOR + 143,
-            BOWL.z,
-        ).name = 'Begu bowl water';
-        // Embroidered on the front of the rim.
-        label('BEGU', 700, 140, BEGU_BED.x, FLOOR + 150, BEGU_BED.z + 1212);
+        // --- Begu's corner ---------------------------------------------
+        // Beside the desk, on the rug: a bolster bed he can step into, his
+        // bowl on the boards where he can stand to eat.
+        const beguBed = place('Begu bed', -4590, 0.0125, -2170, 0.1);
+        beguBed.traverse((part) => {
+            if (!(part as THREE.Mesh).isMesh) return;
+            part.name = 'Begu bed';
+            // He lies on the pad, not the bolster.
+            part.userData.surface = FLOOR + 0.1 * M;
+        });
+        place('Begu bowl', -6460, 0, -2600);
         return room;
     }
 
@@ -2358,13 +1871,14 @@ export default class Environment {
     applyQuality(settings: QualitySettings, initial = true) {
         const keep: Record<QualitySettings['lights'], Practical[]> = {
             all: [
-                'lamp',
                 'picture',
                 'strip',
                 'ceiling',
                 'tv',
                 'floorLamp',
                 'deskLamp',
+                'bedside',
+                'neon',
             ],
             key: ['ceiling', 'tv', 'floorLamp', 'deskLamp'],
             // The fan light is the room's evening fill; the reading lamp
@@ -2377,6 +1891,15 @@ export default class Environment {
             const on = new Set(keep[settings.lights]);
             for (const { light, group } of this.practicals ?? [])
                 light.visible = on.has(group);
+            // Traced light needs none of them, nor a shadow map.
+            if (this.baked)
+                for (const light of [
+                    this.hemisphere,
+                    this.key,
+                    this.moon,
+                    ...(this.practicals ?? []).map((p) => p.light),
+                ])
+                    if (light) light.visible = false;
         }
         if (initial)
             this.fillBoost =
@@ -2386,8 +1909,9 @@ export default class Environment {
                       ? 0.2
                       : 0.4;
         this.ambientDetail = settings.ambientDetail;
-        // Fixed at start-up, like the lights: the snapshot keeps its size.
-        if (initial) this.mirrorSize = settings.mirrorSize ?? 0;
+        const renderer = new Application().renderer?.instance;
+        if (initial && this.baked && this.mirrorGlass && renderer)
+            new Mirror(this.mirrorGlass, renderer, 512, 1024);
         const size = settings.shadowMapSize;
         if (this.key) {
             if (initial) this.key.castShadow = size > 0;
@@ -2505,20 +2029,21 @@ export default class Environment {
         const switches = this.switches ?? {
             floorLamp: { level: dark * awake },
             deskLamp: { level: dark * awake },
+            bedside: { level: dark * awake },
         };
-        const key = `${cloud.toFixed(3)}|${flash.toFixed(3)}|${this.sleep.toFixed(3)}|${this.flagLightScale.toFixed(3)}|${switches.floorLamp.level.toFixed(3)}|${switches.deskLamp.level.toFixed(3)}`;
+        const key = `${cloud.toFixed(3)}|${flash.toFixed(3)}|${this.sleep.toFixed(3)}|${this.flagLightScale.toFixed(3)}|${switches.floorLamp.level.toFixed(3)}|${switches.deskLamp.level.toFixed(3)}|${switches.bedside.level.toFixed(3)}`;
         if (key === this.lightingKey || !this.practicals) return;
         this.lightingKey = key;
-        // Daylight changes slowly: a new mirror snapshot every 0.02 of it.
-        this.scheduleMirror(`${key}|${day.toFixed(2)}`);
         const level: Record<Practical, number> = {
             floorLamp: switches.floorLamp.level,
             deskLamp: switches.deskLamp.level,
-            lamp: dark * awake,
+            bedside: switches.bedside.level,
             picture: (0.3 + 0.7 * dark) * awake * this.flagLightScale,
             strip: (0.2 + 0.8 * dark) * awake,
             ceiling: dark * awake,
             tv: awake,
+            // A sign bright enough for the evening is too much by day.
+            neon: awake * (0.35 + 0.45 * dark),
         };
         for (const { light, full, group } of this.practicals)
             light.intensity =
@@ -2536,8 +2061,9 @@ export default class Environment {
         // Curtains draw across the window.
         const closed = asleep * asleep * (3 - 2 * asleep);
         for (const c of this.curtains) {
-            c.mesh.position.x = c.side * (c.open - (c.open - 1760) * closed);
-            c.mesh.scale.x = 1 + 1.15 * closed;
+            c.mesh.position.x =
+                c.side * (c.open - (c.open - CURTAIN.drawn) * closed);
+            c.mesh.scale.x = 1 + CURTAIN.spread * closed;
         }
         const through = 1 - 0.85 * closed;
         // Sun or moon through the west window.
@@ -2583,7 +2109,7 @@ export default class Environment {
             this.key.intensity = (0.42 + 1.35 * day) * (1 - 0.7 * asleep);
             this.key.color.copy(mixColor('#8fb0ff', '#fff3e0', day));
         }
-        this.lightShell(level, {
+        this.lightRoom(level, {
             day,
             golden,
             moonlight,
@@ -2600,15 +2126,23 @@ export default class Environment {
               }
             | undefined;
         if (renderer) {
-            renderer.roomExposure = (0.84 + 0.14 * day) * (1 - 0.1 * asleep);
+            // Live lights have no corners to fall off into: less of them.
+            renderer.roomExposure =
+                (1.65 - 0.3 * day) *
+                (1 - 0.1 * asleep) *
+                (this.baked ? 1 : 0.65);
             if (!renderer.monitor)
                 renderer.targetExposure = renderer.roomExposure;
         }
-        // Reflections of the (bright, studio-lit) environment map follow the
-        // light level too, or a dark room still gleams.
+        // With live lights, reflections come from a (bright) studio: they
+        // follow the light level, or a dark room still gleams.
         const reflections =
             (0.35 + 0.65 * day + 0.25 * dark * awake) * (1 - 0.7 * closed);
-        if (app.scene && Math.abs(reflections - this.reflectionLevel) > 0.01) {
+        if (
+            app.scene &&
+            !this.baked &&
+            Math.abs(reflections - this.reflectionLevel) > 0.01
+        ) {
             this.reflectionLevel = reflections;
             // The fallback only: a snapshot already carries the room's light.
             this.mirror?.color
@@ -2630,10 +2164,10 @@ export default class Environment {
     }
 
     /**
-     * The same evening for the floor, walls and ceiling, from traced light
-     * (BakedLight.ts): each lamp's tile at that lamp's level.
+     * The same evening from traced light (BakedLight.ts): each lamp's tile
+     * at that lamp's level, for everything in the room.
      */
-    lightShell(
+    lightRoom(
         level: Record<Practical, number>,
         now: {
             day: number;
@@ -2648,104 +2182,52 @@ export default class Environment {
         const baked = this.baked;
         if (!baked) return;
         const { day, golden, moonlight, westSun, flash, through, dark } = now;
-        for (const [tile, group, color, full] of SHELL_LAMPS)
-            baked.set(tile, color, full * level[group]);
-        const sky = mixColor('#5d77ad', '#d4e4fb', day)
+        for (const [tile, group, color, full] of TRACED_LAMPS)
+            baked.set(tile, color, GAIN * full * level[group]);
+        const sky = mixColor('#33406a', '#eff2f7', day)
             .lerp(new THREE.Color('#ff9f6b'), golden * 0.6)
             .convertSRGBToLinear();
         const window =
-            (0.16 + 0.5 * moonlight + 3.4 * day + 1.1 * golden + 5 * flash) *
+            (0.1 + 0.5 * moonlight + 15 * day + 4 * golden + 24 * flash) *
             through;
         baked.set('sky', sky, window);
         // The sun's patch: high and pale after lunch, low and amber later.
         const low =
             1 - THREE.MathUtils.smoothstep(this.sky.sun.elevation, 14, 28);
-        baked.set('sunLow', SUN_LOW, 5.5 * westSun * low * through);
+        baked.set('sunLow', SUN_LOW, 15 * westSun * low * through);
         baked.set(
             'sunMid',
             mixColor('#a9bfe8', '#ffe6c4', day).convertSRGBToLinear(),
-            (4.6 * westSun * (1 - low) + 0.3 * moonlight * dark) * through,
+            (17 * westSun * (1 - low) + 0.3 * moonlight * dark) * through,
         );
+        // The last tile, how open each spot is, is kept for reflections; a
+        // trace of it keeps the darkest corners from going to nothing, and
+        // after Good Night it is what your eyes get used to.
         baked.set(
             'fill',
             mixColor('#6a7390', '#e6ecf4', day).convertSRGBToLinear(),
-            (0.2 + 0.68 * day + 0.1 * golden) * (0.5 + 0.5 * through),
+            (0.03 + 0.2 * day + 0.05 * golden) * (0.4 + 0.6 * through) +
+                0.4 * (1 - through) * (1 - day),
         );
-        baked.uniforms.bakedWindow.value.copy(sky).multiplyScalar(window * 0.5);
+        // The sky's panel spreads its watts over 46 m² (LightLayout.ts).
+        const pane = 0.75 * window;
+        baked.uniforms.bakedWindow.value.copy(sky).multiplyScalar(pane);
         baked.uniforms.bakedScreen.value
             .set('#9fc0ea')
-            .multiplyScalar(0.55 * level.tv);
+            .multiplyScalar(0.5 * level.tv);
         const renderer = new Application().renderer?.instance;
-        if (renderer) baked.render(renderer);
-    }
-
-    /**
-     * Ask for a new mirror snapshot once the lighting `shows` settles: fades
-     * (Good Night, a lamp) change it every frame, so wait until it has held
-     * still for half a second, or at most three seconds.
-     */
-    scheduleMirror(shows: string) {
-        if (!this.mirrorSize || shows === this.mirrorShows) return;
-        const now = performance.now();
-        this.mirrorPendingSince ||= now;
-        this.mirrorDue = Math.min(now + 500, this.mirrorPendingSince + 3000);
-        this.mirrorNext = shows;
-    }
-    mirrorNext = '';
-
-    /**
-     * Photograph the room into the mirror: six renders into a small cube
-     * map from just in front of the glass, taken only when the lighting
-     * changes (a few times an evening), never per frame.
-     */
-    updateMirror() {
-        if (!this.mirrorDue || performance.now() < this.mirrorDue) return;
-        if (document.hidden) return;
-        const app = new Application();
-        const renderer = app.renderer?.instance;
-        if (!renderer || !app.scene || !this.mirrorGroup || !this.mirrorGlass)
-            return;
-        this.mirrorDue = 0;
-        this.mirrorPendingSince = 0;
-        if (!this.mirrorProbe) {
-            const target = new THREE.WebGLCubeRenderTarget(this.mirrorSize, {
-                // Half floats keep a dim room free of banding.
-                type: renderer.capabilities.isWebGL2
-                    ? THREE.HalfFloatType
-                    : THREE.UnsignedByteType,
-                generateMipmaps: false,
-                minFilter: THREE.LinearFilter,
-            });
-            // three.js compiles every material again for a target whose
-            // colours are encoded unlike the screen's: 0.3 s on an M4,
-            // seconds on a phone. Encoded alike, the mirror shares them.
-            target.texture.encoding = renderer.outputEncoding;
-            (target as { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
-            const camera = new THREE.CubeCamera(40, 80000, target);
-            this.mirrorGroup.updateWorldMatrix(true, false);
-            camera.position.copy(
-                this.mirrorGroup.localToWorld(new THREE.Vector3(0, 0, 400)),
-            );
-            this.mirrorProbe = { camera, target };
-            this.mirrorGlass.material = mirrorMaterial(
-                target.texture,
-                camera.position,
-                ROOM_BOX,
-            );
-        }
-        const shadows = renderer.shadowMap;
-        const { autoUpdate, needsUpdate } = shadows;
-        shadows.autoUpdate = false;
-        shadows.needsUpdate = false;
-        this.mirrorGlass.visible = false;
-        try {
-            this.mirrorProbe.camera.update(renderer, app.scene);
-            this.mirrorShows = this.mirrorNext;
-        } finally {
-            this.mirrorGlass.visible = true;
-            shadows.autoUpdate = autoUpdate;
-            shadows.needsUpdate = needsUpdate;
-        }
+        if (!renderer || !baked.render(renderer) || !this.reflection) return;
+        // Bulbs glint by themselves (BakedLight.ts); what else is bright?
+        const shine = this.reflection;
+        const warm = new THREE.Color('#ffd3a0').convertSRGBToLinear();
+        shine.set('window', sky, pane);
+        shine.set('tv', new THREE.Color('#5f7fa8'), 1.2 * level.tv);
+        shine.set('neon', new THREE.Color('#ffc062'), 5 * level.neon);
+        shine.set('hall', warm, 6 * level.strip);
+        shine.set('floorLamp', warm, 14 * level.floorLamp);
+        shine.set('cove', warm, 9 * level.strip);
+        const { scene } = new Application();
+        if (scene) scene.environment = shine.render();
     }
 
     update() {
@@ -2767,9 +2249,9 @@ export default class Environment {
                         i * 2.39996 + Math.sin(this.dustTime * 0.1 + i) * 0.08;
                     positions.setXYZ(
                         i,
-                        10100 + Math.cos(angle) * radius,
-                        -2200 + height,
-                        -3700 + Math.sin(angle) * radius,
+                        9750 + Math.cos(angle) * radius,
+                        -1400 + height,
+                        -5350 + Math.abs(Math.sin(angle)) * radius,
                     );
                 }
                 positions.needsUpdate = true;
@@ -2798,7 +2280,6 @@ export default class Environment {
         }
         this.rain();
         this.lighting();
-        this.updateMirror();
         const now = this.now();
         if (this.clock) this.clock.set(bangaloreHour(now));
         if (this.dust)

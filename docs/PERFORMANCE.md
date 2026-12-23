@@ -90,6 +90,34 @@ at 2560×1600, 21:00, CPU + GPU for one render.
 - Only the sounds needed now are fetched; the match board polls every 20 s only
   around a live match; the room rests while the PS5 or TV view covers it.
 
+## Fourth pass: the rebuilt room
+
+The room was remodelled for looks: Blender furniture with scanned materials,
+light traced for everything, a real mirror, fur. Measured locally against the
+live version (`1027b2c`), on an M4; frame times at 2560×1600, 21:00, CPU + GPU
+for one render.
+
+| | Before | After |
+| --- | --- | --- |
+| First visit, no shaders cached: room ready | 10.9 s | 6.1 s |
+| Longest freeze on that visit | 7.3 s | 0.9 s |
+| Frame: opening / TV wall / bed / desk | 5.7 / 4.3 / 5.0 / 5.1 ms | 7.8 / 5.3 / 5.7 / 5.9 ms |
+| Lighthouse mobile score (five runs each, median) | 74 | 74 |
+| Largest paint / main thread blocked | 2.6 s / 0.79 s | 2.7 s / 0.84 s |
+| Downloaded for the room (gzip) | 5.1 MB | 8.3 MB |
+| Triangles in the opening view (high / low) | 223k / 223k | 452k / 261k |
+| Lights worked out per pixel, on furniture | 12 | 0 |
+
+- **The cold start was never measured before.** Drivers keep built shaders, so
+  every test after the first looks fast. `warmUp()` now has them all built side
+  by side (see Rendering). To repeat the test, make each shader unique before
+  the page loads: wrap `shaderSource` and add a random constant to `main()`.
+- Frames cost more: scanned relief, the room drawn again for the mirror, and
+  the fur. It stays at 60 fps with half the frame to spare on an M4; slower
+  machines trade resolution (the governor, below).
+- See-through, two-sided materials on the MacBook were drawn twice, and their
+  shaders looked up again each time, every frame. They are one-sided now.
+
 ## How it works
 
 ### Quality tiers and the governor (`src/Application/Utils/Quality.ts`)
@@ -108,6 +136,7 @@ and integrated GPUs medium; the rest high).
 | Small shadow casters (< 5–8 cm) | yes | no | no |
 | Clearcoat/sheen materials | yes | yes | plain PBR |
 | Textures | full | full | ≤ 512 px, no anisotropy |
+| Begu's fur (shells) | 18 | 9 | none |
 | Dust motes, fast rain beads | yes | yes | no |
 | Desktop in the Mac | preloaded when idle | preloaded on desktops | on demand |
 
@@ -133,11 +162,13 @@ fast Mac. Later drops trade resolution, shadow updates, casters and effects.
   redrawing noise every frame, then briefly a CSS noise layer, and is gone.
 - A lost WebGL context (memory pressure on phones) pauses drawing and
   redraws the shadows when it is restored.
-- `warmUp()` runs once the room is built, behind the loading screen: it
-  compiles every material, then draws the whole scene once with frustum
-  culling off (and the shadow pass), which uploads the textures and, on
-  Metal, builds the GPU pipelines that compiling alone does not. Nothing
-  compiles or uploads when the visitor looks around.
+- `warmUp()` runs once the room is built, behind the loading screen. It asks
+  the driver for every shader at once (`KHR_parallel_shader_compile`) and
+  uploads the textures a few milliseconds at a time while they build, then
+  draws the whole scene once with frustum culling off, which on Metal builds
+  the GPU pipelines that compiling alone does not. The drawing stops at 90%
+  until the GPU is through. Nothing compiles or uploads when the visitor looks
+  around.
 - Retina laptops and monitors (2×, not phones) render at their own density
   without MSAA on the high and medium tiers: sharper and cheaper than a
   lower resolution with MSAA. Phones keep MSAA, which their tiled GPUs
@@ -146,12 +177,9 @@ fast Mac. Later drops trade resolution, shadow updates, casters and effects.
   `StaticBatch.ts`): the base into the model's root, the lid into its
   hinge, so it still opens. Same-material see-through parts merge too: one
   colour blends the same in any order.
-- The mirror reflects a cube-map snapshot of the room (512² high, 256²
-  medium, 128² low, half-float where WebGL2 allows), re-taken only when the
-  lighting changes, instead of a per-frame Reflector (which cost ~40% of the
-  frame). A snapshot took a median 4.6 ms at 512² on an M4 (one of five runs
-  176 ms, unexplained), against 6.3 ms for a normal frame; not measured on
-  phones. See docs/LIGHTING.md.
+- The mirror draws the room a second time, cropped to the glass and at the
+  size the glass has on screen (`World/Mirror.ts`): about 1 ms on an M4, and
+  only while it is in view.
 
 ### Fewer draw calls (`src/Application/Utils/StaticBatch.ts`)
 
@@ -169,8 +197,7 @@ never merged.
   expands quantized attributes to floats on load (raycasts, bounds and
   Begu's floor plan read them). Props whose geometry is reused without its
   node keep float positions.
-- The unused `environment.glb` and its bake are no longer loaded; the coffee
-  mug has its own 512 px texture (`scripts/crop-coffee-mug.mjs`).
+- The unused `environment.glb` and its bake are no longer loaded.
 - Album art: only what is on screen (the room's sleeves, the record on the
   turntable) is fetched, decoded off the main thread; other covers load
   when their album plays.

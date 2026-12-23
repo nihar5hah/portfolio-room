@@ -53,9 +53,9 @@ Good Night and resumes on waking (unless you had paused it yourself).
 
 ## Shadow
 
-He casts a real shadow where the shadow map is redrawn as he moves (high
-and medium quality). On the low tier the shadow map is drawn once and kept,
-so he wears a soft contact shadow instead (`Decor.contactShadow`).
+Under traced light he wears a soft contact shadow (`Decor.contactShadow`).
+On the live-light fallback he casts a real one where the shadow map is redrawn
+as he moves (high and medium quality).
 
 ## Getting around
 
@@ -73,3 +73,23 @@ he slows to turn corners.
 surfaces, real footprints, every routine playing through, never standing in
 furniture over ten simulated minutes, petting, the zoomies, Good Night and
 the chat still opening once from his name.
+
+## His model
+
+`static/models/Begu/husky.glb` keeps the original skeleton and clips. The
+body is resculpted from it (toes, eyes, rounder forms), and each vertex carries
+the plan of his coat: dark markings, bare skin, hair length and direction.
+`Fur.ts` grows the coat from that plan as thin shells: 18 on the high tier, 9
+on medium, none on low. Four resting clips (lie down, lie, curl up, sleep) are
+new.
+
+To rebuild, take the original `husky.glb` out of Git (`git show
+1027b2c:static/models/Begu/husky.glb`), install `meshoptimizer` in the folder
+you run from, and in one work folder (`BEGU_WORK`):
+
+```sh
+blender -b --factory-startup -P scripts/begu/sculpt.py -- original.glb $BEGU_WORK/sculpt.json
+node scripts/begu/dump.mjs <this repo> original.glb $BEGU_WORK/rig.json
+blender -b -P scripts/begu/animate.py          # clips.json
+node scripts/begu/pack.mjs original.glb $BEGU_WORK/sculpt.json husky.glb $BEGU_WORK/clips.json
+```

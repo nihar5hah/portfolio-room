@@ -7,6 +7,38 @@ import UIEventBus from './UI/EventBus';
 import Time from './Utils/Time';
 import type { QualitySettings } from './Utils/Quality';
 
+/**
+ * How a camera would see the room: AgX (Troy Sobotka's, in Benjamin
+ * Wrensch's short form, with a touch more contrast and colour). Bright
+ * things lose their colour gently instead of turning into neon, which is
+ * what made lamp light on wood look orange.
+ */
+THREE.ShaderChunk.tonemapping_pars_fragment =
+    THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+        'vec3 CustomToneMapping( vec3 color ) { return color; }',
+        /* glsl */ `
+        vec3 CustomToneMapping(vec3 color) {
+            const mat3 toLog = mat3(
+                0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+                0.0784335999999992, 0.878468636469772, 0.0784336,
+                0.0792237451477643, 0.0791661274605434, 0.879142973793104);
+            const mat3 fromLog = mat3(
+                1.19687900512017, -0.0528968517574562, -0.0529716355144438,
+                -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
+                -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
+            vec3 x = toLog * max(color * toneMappingExposure, vec3(1e-10));
+            x = clamp((log2(x) + 12.47393) / 16.5, 0.0, 1.0);
+            vec3 x2 = x * x;
+            vec3 x4 = x2 * x2;
+            x = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x
+                + 0.4298 * x2 + 0.1191 * x - 0.00232;
+            x = pow(max(x, vec3(0.0)), vec3(1.18));
+            float grey = dot(x, vec3(0.2126, 0.7152, 0.0722));
+            x = fromLog * (grey + 1.22 * (x - grey));
+            return pow(clamp(x, 0.0, 1.0), vec3(2.2));
+        }`,
+    );
+
 /** Debug tools: dev builds and `DEBUG_TOOLS=1 npm run build` only (webpack). */
 declare const __DEBUG_TOOLS__: boolean | undefined;
 
@@ -58,7 +90,7 @@ export default class Renderer {
         // on every render() call.
         this.instance.shadowMap.autoUpdate = false;
         this.instance.shadowMap.needsUpdate = true;
-        this.instance.toneMapping = THREE.ACESFilmicToneMapping;
+        this.instance.toneMapping = THREE.CustomToneMapping;
         this.instance.toneMappingExposure = 0.85;
         this.instance.setSize(this.sizes.width, this.sizes.height);
         this.instance.setPixelRatio(this.sizes.pixelRatio);
@@ -91,7 +123,7 @@ export default class Renderer {
         // Environment's lighting.
         UIEventBus.on('enterMonitor', () => {
             this.monitor = true;
-            this.targetExposure = 0.42;
+            this.targetExposure = 0.5 * this.roomExposure;
         });
         UIEventBus.on('leftMonitor', () => {
             this.monitor = false;
@@ -108,6 +140,7 @@ export default class Renderer {
         canvas.addEventListener('webglcontextlost', (event) => {
             event.preventDefault();
             this.lost = true;
+            this.losses++;
         });
         canvas.addEventListener('webglcontextrestored', () => {
             this.lost = false;
@@ -138,45 +171,145 @@ export default class Renderer {
      * pipelines mid-visit: a 456 ms freeze on an M4, far longer on a phone.
      * Compiling alone does not cover Metal's pipelines, which are built at
      * the first real draw, so draw everything once, off-screen parts and
-     * the shadow pass included (220 ms on an M4, behind the loading
-     * screen; the picture is the same, off-screen parts are just clipped).
-     * Textures of hidden things are uploaded a few per frame after.
+     * the shadow pass included (the picture is the same, off-screen parts
+     * are just clipped). `ready`, and `roomReady` for the loading screen,
+     * follow once the GPU is through with it.
      */
-    warmUp() {
-        const renderer = this.instance;
-        const scene = this.scene;
-        const camera = this.camera.instance;
+    async warmUp() {
         try {
-            renderer.compile(scene, camera);
-        } catch {
-            // A material the driver rejects shows its error when drawn.
+            let losses;
+            do {
+                losses = this.losses;
+                await Promise.all([
+                    this.buildPrograms(),
+                    this.uploadTextures(),
+                ]);
+                this.drawAll();
+                await this.settled();
+                while (this.lost) await pause(100);
+                // The GPU dropped everything meanwhile: once more.
+            } while (losses !== this.losses);
+        } catch (error) {
+            console.error(error);
+            UIEventBus.dispatch('resourceError', {});
+            return;
         }
+        this.ready = true;
+        UIEventBus.dispatch('roomReady', {});
+    }
+
+    /** Resolves when the GPU has done everything asked of it so far. */
+    private async settled() {
+        const gl = this.instance.getContext() as WebGL2RenderingContext;
+        const fence = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        if (fence)
+            await until(
+                () =>
+                    this.lost ||
+                    gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED,
+            );
+    }
+
+    private drawAll() {
+        const renderer = this.instance;
         const culled: THREE.Object3D[] = [];
-        scene.traverse((object) => {
+        this.scene.traverse((object) => {
             if (!object.frustumCulled) return;
             object.frustumCulled = false;
             culled.push(object);
         });
         try {
             renderer.shadowMap.needsUpdate = !!renderer.shadowMap.enabled;
-            renderer.render(scene, camera);
+            renderer.render(this.scene, this.camera.instance);
         } finally {
             culled.forEach((object) => (object.frustumCulled = true));
         }
-        const queue = texturesIn(scene);
-        const step = () => {
-            if (this.lost) return;
-            const start = performance.now();
-            while (queue.length && performance.now() - start < 6)
-                renderer.initTexture(queue.shift()!);
-            if (queue.length) requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-        return queue.length;
     }
+
+    /**
+     * Have the driver build every shader side by side while the loading
+     * screen keeps moving. three.js asks a program for its uniforms as soon
+     * as it is linked, and the answer waits until it is built: 80 programs,
+     * one after another, froze a first visit for 7 s on an M4. Told for now
+     * that there are none, it asks for the next program instead; the real
+     * uniforms are filled in once all are done.
+     */
+    private async buildPrograms() {
+        const renderer = this.instance;
+        const gl = renderer.getContext();
+        const parallel = gl.getExtension('KHR_parallel_shader_compile');
+        const ask = gl.getProgramParameter;
+        if (parallel)
+            gl.getProgramParameter = (program, what) =>
+                what === gl.ACTIVE_UNIFORMS ? 0 : ask.call(gl, program, what);
+        try {
+            renderer.compile(this.scene, this.camera.instance);
+        } catch {
+            // A material the driver rejects shows its error when drawn.
+        } finally {
+            gl.getProgramParameter = ask;
+        }
+        if (!parallel) return;
+        const programs = renderer.info.programs ?? [];
+        const built = () =>
+            this.lost ||
+            programs.every(({ program }) =>
+                gl.getProgramParameter(
+                    program,
+                    parallel.COMPLETION_STATUS_KHR,
+                ),
+            );
+        await until(built);
+        // three.js keeps this class to itself.
+        type Uniforms = { seq: unknown[] };
+        type UniformsClass = {
+            new (gl: WebGLRenderingContext, program: WebGLProgram): Uniforms;
+            seqWithValue(seq: unknown[], values: unknown): unknown[];
+        };
+        const classOf = (uniforms: Uniforms) =>
+            uniforms.constructor as unknown as UniformsClass;
+        for (const program of programs) {
+            const uniforms = program.getUniforms() as unknown as Uniforms;
+            if (!uniforms.seq.length)
+                Object.assign(
+                    uniforms,
+                    new (classOf(uniforms))(gl, program.program),
+                );
+        }
+        this.scene.traverse((object) => {
+            const { material } = object as THREE.Mesh;
+            for (const one of [material ?? []].flat()) {
+                const own = renderer.properties.get(one);
+                const uniforms: Uniforms | undefined =
+                    own.currentProgram?.getUniforms();
+                if (uniforms)
+                    own.uniformsList = classOf(uniforms).seqWithValue(
+                        uniforms.seq,
+                        own.uniforms,
+                    );
+            }
+        });
+    }
+
+    /** Every texture in the room, a few milliseconds' worth at a time. */
+    private async uploadTextures() {
+        let start = performance.now();
+        for (const texture of texturesIn(this.scene)) {
+            if (this.lost) return;
+            this.instance.initTexture(texture);
+            if (performance.now() - start < 8) continue;
+            await pause(0);
+            start = performance.now();
+        }
+    }
+
+    /** The room has been drawn once: every shader is built. */
+    ready = false;
 
     monitor = false;
     lost = false;
+    losses = 0;
     covered: 'full' | 'most' | false = false;
     roomExposure = 0.85;
     targetExposure = 0.85;
@@ -215,7 +348,7 @@ export default class Renderer {
 
     update() {
         const frame = this.frame++;
-        if (this.lost || this.covered === 'full') return;
+        if (!this.ready || this.lost || this.covered === 'full') return;
         const camera = this.application.camera;
         camera.instance.updateProjectionMatrix();
         this.instance.toneMappingExposure +=
@@ -242,6 +375,15 @@ export default class Renderer {
         }
     }
     cssPrimed = false;
+}
+
+const pause = (ms: number) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Wait without blocking; not every driver keeps its promise, so not forever. */
+async function until(done: () => boolean) {
+    const start = performance.now();
+    while (!done() && performance.now() - start < 20000) await pause(30);
 }
 
 /**

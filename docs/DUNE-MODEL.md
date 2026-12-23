@@ -15,9 +15,7 @@ splits the seating into two valleys. The other two sides are open seating.
 Asset preparation (source files kept outside the repo):
 
 1. Drop the flat beige base-colour texture; the fabric is tinted `DUNE_COLOR`.
-2. `gltf-transform weld`, then `gltf-transform meshopt` (UVs kept for the bump).
-3. The model's twill bump map becomes `fabric-bump.webp` (512 px greyscale),
-   tiled ten times across the ensemble (~28 cm repeat).
+2. `gltf-transform weld`, then `gltf-transform meshopt`.
 
 The GLB is quantized. This three.js release reads normalized attributes raw in
 raycasts and precise bounds, so `Environment.ts` expands them to floats on load.
@@ -36,10 +34,9 @@ peaks by the TV and those seats faced away from it. That pair is now built from
 the ensemble's own modules, the window-side seat behind it and a flat front
 seat, so the whole front row is open seating facing the screen.
 
-Upholstery: a procedural plain weave (`wovenFabric`, ~11 cm tiles of 16 yarns)
-gives colour variation and a normal map; the model's twill stays as the bump;
-creases and seams are darkened per vertex from local concavity
-(`shadeCreases`); a soft blue-grey sheen catches the edges.
+Upholstery: the room's wool scan (`wool` in `scripts/assets/materials.json`)
+tinted `DUNE_COLOR`; creases and seams are darkened per vertex from local
+concavity (`shadeCreases`).
 
 ## The pit
 
