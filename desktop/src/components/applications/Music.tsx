@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import Window from '../os/Window';
 import GEOMETRY from './geometry';
 import AlbumAudio, {
@@ -39,6 +39,17 @@ const original = (event: React.SyntheticEvent<HTMLImageElement>) => {
     if (slug) image.src = `/room/albums/${slug}.webp`;
 };
 
+const ICONS = {
+    play: 'M4 2.2v11.6L13.5 8z',
+    pause: 'M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z',
+    next: 'M2.5 2.5v11L10 8zM10.5 2.5h2.5v11h-2.5z',
+};
+const Glyph = ({ name }: { name: keyof typeof ICONS }) => (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+        <path d={ICONS[name]} fill="currentColor" />
+    </svg>
+);
+
 // Both entry points use AlbumAudio; keep standalone audio alive across window closes.
 let standalone: AlbumAudio | undefined;
 const send = (action: 'toggle' | 'next' | 'state' | 'retry') => {
@@ -58,29 +69,43 @@ const send = (action: 'toggle' | 'next' | 'state' | 'retry') => {
 
 function Music(props: WindowAppProps) {
     const [state, setState] = useState<AlbumState | null>();
+    const heard = useRef(false);
     useEffect(() => {
+        const show = (next: AlbumState | null) => {
+            heard.current = true;
+            setState(next);
+        };
         const receive = (event: MessageEvent) => {
             if (
                 event.origin === location.origin &&
                 event.source === window.parent &&
                 event.data?.type === 'albumState'
             )
-                setState(event.data.state);
+                show(event.data.state);
         };
         window.addEventListener('message', receive);
         const off =
-            window.parent === window
-                ? bus.on('albumChange', setState)
-                : () => {};
+            window.parent === window ? bus.on('albumChange', show) : () => {};
         send('state');
         return () => {
             off();
             window.removeEventListener('message', receive);
         };
     }, []);
+    // The room may not be listening yet when this first asks, so ask again until
+    // it answers, and give up a little after the library's own 10 s limit.
+    useEffect(() => {
+        if (state !== undefined) return;
+        let tries = 0;
+        const timer = setInterval(() => {
+            if (++tries > 11) setState(null);
+            else if (!heard.current) send('state');
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [state]);
     return (
         <Window
-            {...GEOMETRY.music()}
+            geometry={GEOMETRY.music}
             windowTitle="Music"
             windowBarIcon="music"
             closeWindow={props.onClose}
@@ -117,13 +142,17 @@ function Music(props: WindowAppProps) {
                                             state.playing ? 'Pause' : 'Play'
                                         }
                                     >
-                                        {state.playing ? '⏸' : '▶'}
+                                        <Glyph
+                                            name={
+                                                state.playing ? 'pause' : 'play'
+                                            }
+                                        />
                                     </button>
                                     <button
                                         onClick={() => send('next')}
                                         aria-label="Next song"
                                     >
-                                        ⏭
+                                        <Glyph name="next" />
                                     </button>
                                     {state.error && (
                                         <span>Playback unavailable</span>
@@ -159,6 +188,7 @@ function Music(props: WindowAppProps) {
                     <div className="music-empty" role="status">
                         <p>The music library couldn’t load.</p>
                         <button
+                            className="secondary-link"
                             onClick={() => {
                                 setState(undefined);
                                 send('retry');

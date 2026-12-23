@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import bus from '../EventBus';
+import useOverlay from '../useOverlay';
 import {
     Match,
     Outcome,
@@ -605,7 +606,7 @@ export default function Ps5View() {
     const [time, setTime] = useState(clock);
     const canvas = useRef<HTMLCanvasElement>(null);
     const start = useRef<HTMLButtonElement>(null);
-    const opener = useRef<HTMLElement | null>(null);
+    const view = useRef<HTMLDivElement>(null);
     const game = useRef<Game>({
         aim: { x: 0, y: 0.5 },
         shot: null,
@@ -620,13 +621,13 @@ export default function Ps5View() {
     useEffect(
         () =>
             bus.on('openPs5', () => {
-                opener.current = document.activeElement as HTMLElement;
                 setBest(loadBest(storage()));
                 setScreen('home');
                 setOpen(true);
             }),
         [],
     );
+    useOverlay(view, open, 'full');
 
     const go = (next: Phase) => {
         game.current.phase = next;
@@ -699,9 +700,6 @@ export default function Ps5View() {
         game.current.shot = null;
         setOpen(false);
         setScreen('home');
-        const back = opener.current;
-        opener.current = null;
-        if (back && back !== document.body && back.isConnected) back.focus();
     }
 
     // Keyboard: Escape closes; arrows aim; Space/Enter shoots or skips on.
@@ -770,6 +768,7 @@ export default function Ps5View() {
     const goals = shots.filter((s) => s.outcome === 'goal').length;
     return (
         <div
+            ref={view}
             className="ps5-view"
             role="dialog"
             aria-modal="true"

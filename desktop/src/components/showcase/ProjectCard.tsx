@@ -1,0 +1,67 @@
+import React from 'react';
+import { Link } from 'react-router-dom';
+import data from '../../data/content.json';
+
+export type Project = (typeof data.projects)[number];
+
+/** Reserves the picture's space before it loads. Captures are 5:3 unless listed. */
+const SIZES: Record<string, [width: number, height: number]> = {
+    '/projects/faceattend.webp': [1280, 648],
+    '/projects/farside.webp': [1440, 900],
+    '/projects/kalexam.webp': [1425, 855],
+    '/projects/patchcage.webp': [1440, 949],
+    '/projects/room.webp': [1440, 900],
+    '/projects/t3-swap.webp': [1280, 800],
+};
+export function ProjectImage({ project }: { project: Project }) {
+    const [width, height] = SIZES[project.image] ?? [1440, 864];
+    return (
+        <img
+            src={project.image}
+            alt={project.imageAlt}
+            width={width}
+            height={height}
+        />
+    );
+}
+
+/** A featured project: picture first, then what it is and what came of it. */
+export function ProjectCard({ project: p }: { project: Project }) {
+    return (
+        <Link className="project-card" to={'/projects/' + p.id}>
+            {p.image && <ProjectImage project={p} />}
+            <div className="project-card-copy">
+                <h3>{p.name}</h3>
+                <p>{p.summary}</p>
+                {p.result && <p className="project-result">{p.result}</p>}
+                <span className="facts">
+                    {p.year} · {p.role}
+                </span>
+            </div>
+        </Link>
+    );
+}
+
+/** Finder-style rows, one link each. Under a year heading, `dated` is off. */
+export function ProjectList({
+    projects,
+    dated = true,
+}: {
+    projects: Project[];
+    dated?: boolean;
+}) {
+    return (
+        <ul className="row-list">
+            {projects.map((p) => (
+                <li key={p.id}>
+                    <Link className="project-row" to={'/projects/' + p.id}>
+                        <strong>{p.name}</strong>
+                        <span className="row-summary">{p.summary}</span>
+                        <span className="row-role">{p.role}</span>
+                        {dated && <span className="row-year">{p.year}</span>}
+                    </Link>
+                </li>
+            ))}
+        </ul>
+    );
+}

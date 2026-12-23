@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import Application from '../Application';
 import UIEventBus from '../UI/EventBus';
+import { blueprintUrl } from '../UI/blueprint';
 import EventEmitter from './EventEmitter';
 import Loading from './Loading';
 import { dequantize } from './Dequantize';
@@ -43,7 +44,29 @@ export default class Resources extends EventEmitter {
         this.loading = this.application.loading;
 
         this.setLoaders();
-        this.startLoading();
+        // The loading screen's blueprint first: started together, the
+        // ~4 MB of models share the connection with it and it shows last
+        // (Lighthouse's throttled-phone largest paint: 25 s → 3 s).
+        // Once it has painted, the models have the line to themselves. A
+        // tab nobody sees never paints, even one that says it is visible,
+        // so neither the frame nor the image is waited for without a limit.
+        let started = false;
+        const start = () => {
+            if (started) return;
+            started = true;
+            this.startLoading();
+        };
+        setTimeout(start, 4000);
+        const blueprint = new Image();
+        blueprint.src = blueprintUrl();
+        void blueprint
+            .decode()
+            .catch(() => undefined)
+            .then(() => {
+                // The second frame: by then the first is on the screen.
+                requestAnimationFrame(() => requestAnimationFrame(start));
+                setTimeout(start, 1500);
+            });
     }
 
     setLoaders() {

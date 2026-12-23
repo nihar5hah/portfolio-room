@@ -40,6 +40,8 @@ export default class MonitorScreen extends EventEmitter {
     listening = false;
     /** Last applied screen state (0 hidden, 1 visible, 2 usable). */
     screenState = -1;
+    /** Opened from the keyboard: the focus goes in once the lid is up. */
+    focusWhenUsable = false;
     rect: DOMRect | null = null;
     rectAt = 0;
 
@@ -54,6 +56,7 @@ export default class MonitorScreen extends EventEmitter {
         // Create screen
         this.initializeScreenEvents();
         this.createIframe();
+        bus.on('leftMonitor', () => (this.focusWhenUsable = false));
         // The desktop inside the Mac is a whole second app (React, its
         // wallpaper, icons): load it when the visitor heads for the Mac, or
         // once the room is idle on devices with power to spare. Phones never
@@ -394,6 +397,15 @@ export default class MonitorScreen extends EventEmitter {
         this.cutout.visible = visible;
         // Style writes only when the state changes: rewriting them every
         // frame kept invalidating the iframe's layer.
+        if (
+            this.focusWhenUsable &&
+            this.screenState === 2 &&
+            (this.camera.targetKeyframe || this.camera.currentKeyframe) ===
+                'monitor'
+        ) {
+            this.focusWhenUsable = false;
+            this.iframe.focus({ preventScroll: true });
+        }
         const state = usable ? 2 : visible ? 1 : 0;
         if (state === this.screenState) return;
         this.screenState = state;

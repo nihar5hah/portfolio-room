@@ -204,6 +204,10 @@ export default class Camera extends EventEmitter {
     }
 
     setFreeCamListeners() {
+        // Behind the TV or the PS5, arrow keys are not for walking around.
+        UIEventBus.on('roomCovered', (covered: 'full' | 'most' | false) => {
+            this.orbitControls.enablePan = !covered;
+        });
         UIEventBus.on('freeCamToggle', (toggle: boolean) => {
             // if (toggle === this.freeCam) return;
             if (toggle) {

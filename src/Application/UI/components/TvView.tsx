@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Application from '../../Application';
 import bus from '../EventBus';
+import useOverlay from '../useOverlay';
 import { MATCH_STREAM_URL } from '../../config';
 
 /**
@@ -10,38 +11,56 @@ import { MATCH_STREAM_URL } from '../../config';
  */
 export default function TvView() {
     const [open, setOpen] = useState(false);
+    // The board's version last drawn: a new one renders its words again.
+    const [, setDrawn] = useState(-1);
+    const view = useRef<HTMLDivElement>(null);
     const canvas = useRef<HTMLCanvasElement>(null);
     const close = useRef<HTMLButtonElement>(null);
     useEffect(() => bus.on('openTv', () => setOpen(true)), []);
-    const board = open ? new Application().world?.environment?.matchBoard : undefined;
+    const board = open
+        ? new Application().world?.environment?.matchBoard
+        : undefined;
     const live = board?.data?.state === 'in';
     const stream = live && MATCH_STREAM_URL;
+    useOverlay(view, open, 'most');
     useEffect(() => {
         if (!open) return;
         close.current?.focus();
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+        const onKey = (e: KeyboardEvent) =>
+            e.key === 'Escape' && setOpen(false);
         window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [open]);
+    useEffect(() => {
+        if (!board) return;
         let frame = 0;
-        // Mirror the board's canvas rather than drawing a second one.
+        let drawn = -1;
+        // Mirror the board's canvas rather than drawing a second one, and
+        // only when it has been redrawn (each redraw bumps the version).
         const draw = () => {
-            const target = canvas.current;
-            if (target && board) target.getContext('2d')?.drawImage(board.canvas, 0, 0);
             frame = requestAnimationFrame(draw);
+            if (board.map.version === drawn) return;
+            drawn = board.map.version;
+            canvas.current?.getContext('2d')?.drawImage(board.canvas, 0, 0);
+            setDrawn(drawn);
         };
-        if (!stream) draw();
-        return () => {
-            window.removeEventListener('keydown', onKey);
-            cancelAnimationFrame(frame);
-        };
-    }, [open, stream, board]);
+        draw();
+        return () => cancelAnimationFrame(frame);
+    }, [board, stream]);
     if (!open) return null;
     return (
         <div
+            ref={view}
             className="tv-view"
             role="dialog"
+            aria-modal="true"
             aria-label="Match night TV"
+            aria-describedby="tv-score"
             onMouseDown={(e) => e.stopPropagation()}
         >
+            <p id="tv-score" className="visually-hidden" aria-live="polite">
+                {board?.describe()}
+            </p>
             <div className="tv-screen">
                 {stream ? (
                     <iframe
@@ -51,7 +70,12 @@ export default function TvView() {
                         allowFullScreen
                     />
                 ) : (
-                    <canvas ref={canvas} width={1280} height={720} aria-hidden="true" />
+                    <canvas
+                        ref={canvas}
+                        width={1280}
+                        height={720}
+                        aria-hidden="true"
+                    />
                 )}
             </div>
             <p className="tv-caption">
@@ -61,7 +85,11 @@ export default function TvView() {
                       ? 'Live score · ESPN'
                       : 'Next match and La Liga table · ESPN'}
             </p>
-            <button ref={close} className="tv-close" onClick={() => setOpen(false)}>
+            <button
+                ref={close}
+                className="tv-close"
+                onClick={() => setOpen(false)}
+            >
                 Back to the room
             </button>
         </div>

@@ -54,7 +54,10 @@ export default class Application {
         this.debug = new Debug();
         // Before the renderer: the tier decides antialiasing and resolution.
         this.quality = new Quality();
-        document.documentElement.dataset.quality = this.quality.tier;
+        const showTier = () =>
+            (document.documentElement.dataset.quality = this.quality.tier);
+        showTier();
+        this.quality.onChange(showTier);
         this.sizes = new Sizes(() => this.quality.pixelRatio);
         this.mouse = new Mouse();
         this.loading = new Loading();
@@ -119,7 +122,8 @@ export default class Application {
         this.camera.update();
         this.world.update();
         this.renderer.update();
-        if (this.measuring && !document.hidden)
+        // A covered room draws fewer frames, or none: nothing to judge by.
+        if (this.measuring && !document.hidden && !this.renderer.covered)
             this.quality.frame(this.time.delta);
         if (this.stats) this.stats.end();
     }

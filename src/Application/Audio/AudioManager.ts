@@ -26,6 +26,8 @@ const EFFECTS = {
     thunder: ['atmosphere/thunder.mp3'],
 };
 type Effect = keyof typeof EFFECTS;
+/** The Mac's own clicks and keys. */
+const MAC: Effect[] = ['mouseDown', 'mouseUp', 'keyboardKeydown', 'ccType'];
 const MAX_EFFECTS = 4;
 const clamp = (value: number, min: number, max: number) =>
     Math.min(max, Math.max(min, value));
@@ -33,8 +35,8 @@ const clamp = (value: number, min: number, max: number) =>
 function element(file: string, loop = false) {
     const el = document.createElement('audio');
     el.src = `/audio/${file}`;
-    // Sound starts off: nothing is fetched until the visitor turns it on
-    // (the ambience alone is ~0.9 MB).
+    // Sound starts off: nothing is fetched until it is on, and then only
+    // what can be heard now (see `preload`; all of it is ~1.5 MB).
     el.preload = 'none';
     el.loop = loop;
     return el;
@@ -57,6 +59,9 @@ export default class AudioManager {
     playing = new Set<HTMLAudioElement>();
     entered = false;
     muted = true;
+    /** Has headed for the Mac, whose sounds are now worth having. */
+    atMac = false;
+    storm = false;
     muffle = 0;
     level = 0.075;
     lastKey = '';
@@ -64,9 +69,15 @@ export default class AudioManager {
     constructor() {
         this.rain.preload = 'none';
         setVolume(this.rain, 0);
-        bus.on('weather', (state: { rain: number }) => {
+        bus.on('weather', (state: { rain: number; storm?: boolean }) => {
             this.rainTarget = state.rain;
+            this.storm = !!state.storm;
+            this.preload();
             this.startAmbience();
+        });
+        bus.on('enterMonitor', () => {
+            this.atMac = true;
+            this.preload();
         });
         // Thunder rolls in a second or two after the flash.
         bus.on('lightning', () =>
@@ -97,13 +108,11 @@ export default class AudioManager {
     setMuted(muted: boolean) {
         this.muted = muted;
         if (!muted) {
-            // Now worth having ready: the loops and the click/key sounds.
-            for (const el of [
-                this.dry,
-                this.wet,
-                ...Object.values(this.templates).flat(),
-            ])
-                if (el.preload === 'none') el.preload = 'auto';
+            // Safari plays only elements first used during a tap or click.
+            // The muffled loop starts later, on its own, so it is loaded
+            // here; with preload 'none' that downloads nothing.
+            if (this.wet.preload === 'none') this.wet.load();
+            this.preload();
             return this.startAmbience();
         }
         this.dry.pause();
@@ -112,15 +121,49 @@ export default class AudioManager {
         for (const el of Array.from(this.playing)) this.release(el);
     }
 
+    /** Fetch the sounds that can be heard from here; the others wait. */
+    preload() {
+        if (this.muted) return;
+        const ready = [this.dry];
+        if (this.atMac)
+            ready.push(
+                this.wet,
+                ...MAC.flatMap((name) => this.templates[name]),
+            );
+        if (this.storm) ready.push(...this.templates.thunder);
+        for (const el of ready) el.preload = 'auto';
+    }
+
     startAmbience() {
         if (!this.entered || this.muted) return;
         this.applyMix();
-        if (Math.abs(this.wet.currentTime - this.dry.currentTime) > 0.05)
-            this.wet.currentTime = this.dry.currentTime;
-        for (const el of [this.dry, this.wet])
-            if (el.paused) void el.play().catch(() => undefined);
+        if (this.dry.paused) this.begin(this.dry);
+        this.startMuffled();
         if (this.rainTarget > 0 && this.rain.paused)
             void this.rain.play().catch(() => undefined);
+    }
+
+    /** The muffled loop joins in once it can be heard, and then stays. */
+    startMuffled() {
+        if (!this.entered || this.muted || !this.muffle) return;
+        this.wet.preload = 'auto';
+        this.align();
+        if (this.wet.paused) this.begin(this.wet);
+    }
+
+    /** Play a loop; one still arriving starts late, so line them up then. */
+    begin(loop: HTMLAudioElement) {
+        loop.onplaying = () => {
+            loop.onplaying = null;
+            this.align();
+        };
+        void loop.play().catch(() => undefined);
+    }
+
+    /** Keep the two loops in step: they are the same sound. */
+    align() {
+        if (Math.abs(this.wet.currentTime - this.dry.currentTime) > 0.05)
+            this.wet.currentTime = this.dry.currentTime;
     }
 
     resume() {
@@ -154,6 +197,7 @@ export default class AudioManager {
         this.muffle = muffle;
         this.level = level;
         this.applyMix();
+        if (this.wet.paused) this.startMuffled();
     }
 
     applyMix() {

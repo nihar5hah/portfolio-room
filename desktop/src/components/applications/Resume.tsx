@@ -5,7 +5,7 @@ import GEOMETRY from './geometry';
 function Resume(props: WindowAppProps) {
     return (
         <Window
-            {...GEOMETRY.resume()}
+            geometry={GEOMETRY.resume}
             windowTitle="Résumé — Nihar Shah"
             windowBarIcon="resume"
             closeWindow={props.onClose}

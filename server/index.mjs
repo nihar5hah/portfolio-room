@@ -9,9 +9,34 @@ import { fileURLToPath } from 'node:url';
 
 export const MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash'];
 const root = resolve(fileURLToPath(new URL('../dist/', import.meta.url)));
-const knowledge = await readFile(
-    new URL('./profile-context.txt', import.meta.url),
-    'utf8',
+/** The site's own project list as text, so Begu never knows an older one. */
+function projectNotes(projects) {
+    return projects
+        .map((p) =>
+            [
+                `### ${p.name} (${p.year}, ${p.role})`,
+                p.summary,
+                p.result && `Result: ${p.result}`,
+                p.problem && `Problem: ${p.problem}`,
+                p.work && `How it works: ${p.work}`,
+                p.outcome && `Outcome: ${p.outcome}`,
+                ...p.highlights.map((h) => `- ${h}`),
+                `Built with: ${p.technologies.join(', ')}`,
+                p.links.demo && `Live: ${p.links.demo}`,
+                p.links.github && `Code: ${p.links.github}`,
+                !p.links.demo && !p.links.github && 'No public link.',
+            ]
+                .filter(Boolean)
+                .join('\n'),
+        )
+        .join('\n\n');
+}
+const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+const { projects } = JSON.parse(await read('../desktop/src/data/content.json'));
+export const knowledge = (await read('./profile-context.txt')).replace(
+    '{{PROJECTS}}',
+    // A function, so a `$` in the text is only ever a `$`.
+    () => projectNotes(projects),
 );
 const types = {
     '.html': 'text/html; charset=utf-8',
@@ -55,6 +80,10 @@ const ENCODINGS = [
 
 /** Header Vercel adds to every /api request it forwards (vercel.json). */
 export const PROXY_HEADER = 'x-room-proxy';
+/** The most conversation sent to the model, as JSON (bytes). */
+const CHAT_BYTES = 32000;
+/** The most read of a chat request: 12 messages at their longest fit. */
+const CHAT_BODY = 256000;
 /** Chat replies per visitor, and for the whole site, per hour. */
 export const CHAT_LIMITS = { visitor: 60, total: 1000 };
 
@@ -194,13 +223,15 @@ export function createPortfolioServer({
                 )
                     return json(res, 415, { error: 'Send a JSON message.' });
                 req.setEncoding('utf8');
-                let body = '';
+                const tooLong = {
+                    error: 'This conversation is too long. Start a new chat.',
+                };
+                let body = '',
+                    size = 0;
                 for await (const chunk of req) {
                     body += chunk;
-                    if (Buffer.byteLength(body) > 32000)
-                        return json(res, 413, {
-                            error: 'This conversation is too long. Start a new chat.',
-                        });
+                    size += Buffer.byteLength(chunk);
+                    if (size > CHAT_BODY) return json(res, 413, tooLong);
                 }
                 let messages;
                 try {
@@ -209,6 +240,20 @@ export function createPortfolioServer({
                     return json(res, 400, {
                         error: 'The message could not be read.',
                     });
+                }
+                // A long conversation goes on without its oldest messages.
+                const heavy = () =>
+                    Buffer.byteLength(JSON.stringify(messages)) > CHAT_BYTES;
+                if (Array.isArray(messages) && messages.length <= 12) {
+                    while (messages.length > 1 && heavy()) messages.shift();
+                    if (heavy()) return json(res, 413, tooLong);
+                    // Never a reply whose question is gone: Gemini wants the
+                    // visitor to speak first.
+                    while (
+                        messages.length > 1 &&
+                        messages[0]?.role === 'assistant'
+                    )
+                        messages.shift();
                 }
                 if (
                     !Array.isArray(messages) ||
@@ -312,12 +357,17 @@ export function createPortfolioServer({
                     return json(res, 502, {
                         error: 'Begu is having trouble replying. Please try again shortly.',
                     });
-                const result = await upstream.json();
-                const reply = result.candidates?.[0]?.content?.parts
-                    ?.filter((p) => !p.thought)
-                    .map((p) => p.text || '')
-                    .join('')
-                    .trim();
+                let reply;
+                try {
+                    const result = await upstream.json();
+                    reply = result.candidates?.[0]?.content?.parts
+                        ?.filter((p) => !p.thought)
+                        .map((p) => p.text || '')
+                        .join('')
+                        .trim();
+                } catch {
+                    // Not JSON, cut off, or not a reply at all.
+                }
                 if (!reply)
                     return json(res, 502, {
                         error: 'Begu couldn’t find an answer. Try asking another way.',

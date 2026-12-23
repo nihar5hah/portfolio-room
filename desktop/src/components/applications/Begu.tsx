@@ -41,15 +41,26 @@ const SUGGESTIONS = [
     'Tell me about his experience',
     'Which project should I explore?',
 ];
+// Outlives the window, so closing Begu keeps the chat; gone with the page.
+let saved: Message[] = [];
 // A Messages-style conversation: Begu's greeting is the first incoming bubble.
 function Begu(props: WindowAppProps) {
-    const [messages, setMessages] = useState<Message[]>([]);
+    const [messages, setMessages] = useState(saved);
     const [input, setInput] = useState('');
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
+    const [error, setError] = useState(
+        // Closed before the reply came: offer to ask again.
+        saved[saved.length - 1]?.role === 'user'
+            ? 'Begu didn’t get to answer that.'
+            : '',
+    );
+    const field = useRef<HTMLInputElement>(null);
     const end = useRef<HTMLDivElement>(null);
     const pending = useRef<AbortController>();
     useEffect(() => () => pending.current?.abort(), []);
+    useEffect(() => {
+        saved = messages;
+    }, [messages]);
     useEffect(() => {
         end.current?.scrollIntoView({ block: 'nearest' });
     }, [messages, busy, error]);
@@ -63,19 +74,20 @@ function Begu(props: WindowAppProps) {
         setInput('');
         setError('');
         setBusy(true);
-        pending.current = new AbortController();
+        const { signal } = (pending.current = new AbortController());
         try {
             const response = await fetch('/api/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ messages: next.slice(-12) }),
-                signal: pending.current.signal,
+                signal,
             });
             const data = await response.json();
             if (!response.ok)
                 throw new Error(
                     data.error || 'Begu could not answer. Please try again.',
                 );
+            if (signal.aborted) return;
             setMessages([...next, { role: 'assistant', content: data.reply }]);
         } catch (e) {
             if (e instanceof Error && e.name !== 'AbortError')
@@ -85,9 +97,23 @@ function Begu(props: WindowAppProps) {
                         : e.message,
                 );
         } finally {
-            if (!pending.current?.signal.aborted) setBusy(false);
+            if (!signal.aborted) setBusy(false);
         }
     }
+    const newChat = (
+        <button
+            type="button"
+            onClick={() => {
+                pending.current?.abort();
+                setMessages([]);
+                setError('');
+                setBusy(false);
+                field.current?.focus();
+            }}
+        >
+            New chat
+        </button>
+    );
     // The greeting is shown, never sent: the server only sees real turns.
     const transcript: Message[] = [
         { role: 'assistant', content: GREETING },
@@ -95,7 +121,7 @@ function Begu(props: WindowAppProps) {
     ];
     return (
         <Window
-            {...GEOMETRY.begu()}
+            geometry={GEOMETRY.begu}
             windowTitle="Begu"
             windowBarIcon="begu"
             closeWindow={props.onClose}
@@ -109,6 +135,7 @@ function Begu(props: WindowAppProps) {
                     <img src={avatar} alt="" width={44} height={44} />
                     <strong>Begu</strong>
                     <span>Husky · knows Nihar’s work</span>
+                    {messages.length > 0 && newChat}
                 </header>
                 <div
                     className="msg-scroll"
@@ -187,6 +214,7 @@ function Begu(props: WindowAppProps) {
                             >
                                 Edit and try again
                             </button>
+                            {newChat}
                         </div>
                     )}
                     <div ref={end} />
@@ -203,6 +231,7 @@ function Begu(props: WindowAppProps) {
                     </label>
                     <input
                         id="begu-message"
+                        ref={field}
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
                         placeholder="Message Begu"

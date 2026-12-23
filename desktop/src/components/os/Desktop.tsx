@@ -33,7 +33,7 @@ interface Application {
 const APPLICATIONS: { [key in string]: Application } = {
     showcase: {
         key: 'showcase',
-        name: 'My Portfolio',
+        name: 'Portfolio',
         title: 'Nihar Shah',
         shortcutIcon: 'showcaseIcon',
         geometry: GEOMETRY.showcase,
@@ -93,8 +93,8 @@ const APPLICATIONS: { [key in string]: Application } = {
     },
     credits: {
         key: 'credits',
-        name: 'Credits',
-        title: 'About this computer',
+        name: 'About This Mac',
+        title: 'About This Mac',
         shortcutIcon: 'credits',
         geometry: GEOMETRY.credits,
         lazy: lazyApp(
@@ -315,22 +315,10 @@ const Desktop: React.FC<DesktopProps> = (props) => {
             style={styles.desktop}
             className="os-desktop"
             onMouseDown={(event) => {
-                const target = event.target as HTMLElement;
-                if (
-                    target === event.currentTarget ||
-                    target.classList.contains('desktop-wallpaper')
-                )
+                if (event.target === event.currentTarget)
                     setDesktopFocused(true);
             }}
         >
-            <div className="desktop-wallpaper" aria-hidden="true">
-                <span>
-                    Make room
-                    <br />
-                    for good ideas.
-                </span>
-                <small>NIHAR’S WORKSPACE</small>
-            </div>
             {Object.keys(windows).map((key) => (
                 <WindowSlot
                     key={`win-${key}`}
@@ -345,6 +333,11 @@ const Desktop: React.FC<DesktopProps> = (props) => {
             ))}
             <Toolbar
                 windows={windows}
+                front={
+                    topKey && !desktopFocused
+                        ? APPLICATIONS[topKey].name
+                        : 'Portfolio'
+                }
                 toggleMinimize={toggleMinimize}
                 shutdown={startShutdown}
                 launch={launch}

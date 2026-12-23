@@ -29,6 +29,19 @@ const sources: Resource[] = [
         path: 'room/graduation-rug.webp',
     },
     { name: 'barcaCrest', type: 'texture', path: 'room/fc-barcelona.svg' },
+    // The room's traced light (World/BakedLight.ts) and its floorboards.
+    {
+        name: 'lightAtlas',
+        type: 'texture',
+        path: 'room/light-atlas.webp',
+        optional: true,
+    },
+    {
+        name: 'floorboards',
+        type: 'texture',
+        path: 'room/floor-walnut.webp',
+        optional: true,
+    },
     {
         name: 'macbookModel',
         type: 'gltfModel',
@@ -57,11 +70,6 @@ const sources: Resource[] = [
         name: 'footballModel',
         type: 'gltfModel',
         path: 'models/Football/brazuca.glb',
-    },
-    {
-        name: 'dropoutBearModel',
-        type: 'gltfModel',
-        path: 'models/Bear/dropout-bear.glb',
     },
     {
         name: 'dualSenseModel',

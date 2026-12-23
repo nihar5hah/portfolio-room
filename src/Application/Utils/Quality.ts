@@ -143,12 +143,22 @@ export function settingsFor(tier: Tier, d: DeviceInfo): QualitySettings {
 export const lowerTier = (tier: Tier): Tier =>
     ORDER[Math.max(0, ORDER.indexOf(tier) - 1)];
 
+/** Frame time (ms) of a browser capped at 30 fps. */
+const CAP = 1000 / 30;
+const near = (a: number, b: number, share: number) =>
+    Math.abs(a - b) <= b * share;
+
 /**
  * Frame-time governor. Feed it every frame's duration; every `window`
  * seconds it looks at the median frame time and answers with a change:
  * a lower or higher pixel ratio (in small steps, with hysteresis so it
  * never see-saws), or a request to drop a tier when resolution alone
  * cannot hold the frame rate.
+ *
+ * Browsers also cap pages at 30 fps to save power (iOS Low Power Mode,
+ * Chrome's Energy Saver), which looks just like a GPU that needs 33 ms. So
+ * a ~30 fps median is put on trial: two quick cuts to a quarter of the
+ * pixels. A slow GPU speeds up; a cap doesn't, and gets its resolution back.
  */
 export class Governor {
     samples: number[] = [];
@@ -159,6 +169,12 @@ export class Governor {
     stuck = 0;
     /** Seconds to ignore after a change (shader compiles, reallocation). */
     settle = 0;
+    /** A ~30 fps median being tested: where it started, and cuts so far. */
+    trial: { pixelRatio: number; median: number; cuts: number } | null = null;
+    /** The capped frame time (ms) resolution was found not to help; 0: none. */
+    capped = 0;
+    /** The last trial blamed the GPU: no new one until it keeps up again. */
+    slowGpu = false;
 
     constructor(
         public pixelRatio: number,
@@ -186,6 +202,35 @@ export class Governor {
         this.samples = [];
         this.elapsed = 0;
         const { minPixelRatio, maxPixelRatio } = this.settings;
+        if (this.capped) {
+            if (near(median, this.capped, 0.15)) return null;
+            this.capped = 0;
+        }
+        if (!this.trial && !this.slowGpu && near(median, CAP, 0.1))
+            this.trial = { pixelRatio: this.pixelRatio, median, cuts: 0 };
+        if (this.trial) {
+            const { trial } = this;
+            this.good = this.stuck = 0;
+            if (near(median, trial.median, 0.1)) {
+                if (trial.cuts++ < 2)
+                    this.pixelRatio = +(this.pixelRatio * 0.7).toFixed(3);
+                else {
+                    this.pixelRatio = trial.pixelRatio;
+                    this.capped = median;
+                    this.trial = null;
+                }
+                this.settle = 1;
+                return { pixelRatio: this.pixelRatio };
+            }
+            this.trial = null;
+            this.slowGpu = true;
+            // The cuts may go below the tier's floor; nothing else does.
+            if (this.pixelRatio < minPixelRatio) {
+                this.pixelRatio = minPixelRatio;
+                this.settle = 1;
+                return { pixelRatio: this.pixelRatio };
+            }
+        }
         if (median > this.slow) {
             this.good = 0;
             if (this.pixelRatio > minPixelRatio + 0.01) {
@@ -206,6 +251,7 @@ export class Governor {
             return null;
         }
         this.stuck = 0;
+        this.slowGpu = false;
         if (median < this.fast && this.pixelRatio < maxPixelRatio - 0.01) {
             if (++this.good >= 3) {
                 this.good = 0;
@@ -230,15 +276,28 @@ export class Governor {
         this.samples = [];
         this.elapsed = 0;
         this.good = this.stuck = 0;
+        this.trial = null;
+        this.capped = 0;
         this.settle = 3;
     }
+}
+
+/** The visitor asked for less data (Data Saver, or the media query). */
+export function savesData() {
+    const { connection } = navigator as Navigator & {
+        connection?: { saveData?: boolean };
+    };
+    return (
+        !!connection?.saveData ||
+        (typeof matchMedia === 'function' &&
+            matchMedia('(prefers-reduced-data: reduce)').matches)
+    );
 }
 
 /** Read the device (browser only). */
 export function readDevice(): DeviceInfo {
     const nav = navigator as Navigator & {
         deviceMemory?: number;
-        connection?: { saveData?: boolean };
     };
     let gpu: string | undefined;
     let webgl2 = false;
@@ -272,9 +331,7 @@ export function readDevice(): DeviceInfo {
         devicePixelRatio: window.devicePixelRatio || 1,
         gpu,
         webgl2,
-        saveData:
-            !!nav.connection?.saveData ||
-            media('(prefers-reduced-data: reduce)'),
+        saveData: savesData(),
     };
 }
 

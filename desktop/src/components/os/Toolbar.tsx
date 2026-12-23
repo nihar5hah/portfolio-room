@@ -3,20 +3,18 @@ import Icon from '../general/Icon';
 import { IconName } from '../../assets/icons';
 import useWeather from '../../hooks/useWeather';
 import useTheme from '../../hooks/useTheme';
-const PINNED: { name: string; label: string; icon: IconName }[] = [
-    { name: 'My Portfolio', label: 'Portfolio', icon: 'showcaseIcon' },
-    { name: 'Begu', label: 'Begu · AI companion', icon: 'begu' },
-    {
-        name: 'Music',
-        label: 'Music · what’s playing in the room',
-        icon: 'music',
-    },
-    { name: 'Word game', label: 'A little break', icon: 'henordleIcon' },
-    { name: 'Résumé', label: 'Résumé', icon: 'resume' },
+const PINNED: { name: string; icon: IconName }[] = [
+    { name: 'Portfolio', icon: 'showcaseIcon' },
+    { name: 'Begu', icon: 'begu' },
+    { name: 'Music', icon: 'music' },
+    { name: 'Word game', icon: 'henordleIcon' },
+    { name: 'Résumé', icon: 'resume' },
 ];
 
 export interface ToolbarProps {
     windows: DesktopWindows;
+    /** The front app's name; Portfolio stands in for Finder on a bare desktop. */
+    front: string;
     toggleMinimize: (key: string) => void;
     shutdown: () => void;
     launch: (name: string) => void;
@@ -34,6 +32,7 @@ const clock = new Intl.DateTimeFormat('en-US', {
 const now = () => clock.format(new Date()).replace(/,/g, '');
 function Toolbar({
     windows,
+    front,
     toggleMinimize,
     shutdown,
     launch,
@@ -98,26 +97,24 @@ function Toolbar({
                         <path d="M17.5 0c.3 2.6-1.6 5.1-4.1 5.6C13 3.2 15.2.5 17.5 0ZM20.9 21.2c-1.1 2.5-2.8 5.9-5.3 5.8-1.7-.1-2.1-1-4-1s-2.5 1-4 1C4.8 27 .6 20.7.6 15.6c0-4.8 2.7-7.6 5.8-7.6 1.7 0 3.6 1.1 4.6 1.1S14.1 8 16.1 8c2.1 0 4 1.1 5.1 2.6-4.3 2.4-3.8 8.3-.3 10.6Z" />
                     </svg>
                 </button>
-                <button
-                    className="system-action system-app"
-                    onClick={() => launch('My Portfolio')}
-                >
-                    Portfolio
-                </button>
-                <button
-                    className="system-action"
-                    onPointerEnter={() => preload?.('Begu')}
-                    onClick={() => launch('Begu')}
-                >
-                    Begu
-                </button>
-                <button
-                    className="system-action"
-                    onPointerEnter={() => preload?.('Credits')}
-                    onClick={() => launch('Credits')}
-                >
-                    About
-                </button>
+                {/* One keyed list: the button just pressed moves to the front
+                    and keeps its focus. */}
+                {[
+                    ...new Set([front, 'Portfolio', 'Begu', 'About This Mac']),
+                ].map((name) => (
+                    <button
+                        key={name}
+                        className={
+                            name === front
+                                ? 'system-action system-app'
+                                : 'system-action'
+                        }
+                        onPointerEnter={() => preload?.(name)}
+                        onClick={() => launch(name)}
+                    >
+                        {name}
+                    </button>
+                ))}
                 <span className="system-spacer" />
                 {weather.length > 0 && (
                     <span
@@ -217,11 +214,11 @@ function Toolbar({
                         </a>
                         <button
                             onClick={() => {
-                                launch('Credits');
+                                launch('About This Mac');
                                 setMenu(false);
                             }}
                         >
-                            About this workspace
+                            About This Mac
                         </button>
                         <button
                             onClick={() => {
@@ -243,7 +240,7 @@ function Toolbar({
                         <button
                             key={app.name}
                             className="dock-app"
-                            aria-label={app.label}
+                            aria-label={app.name + (entry ? ', open' : '')}
                             onPointerEnter={
                                 entry ? undefined : () => preload?.(app.name)
                             }
@@ -263,7 +260,7 @@ function Toolbar({
                             }}
                         >
                             <Icon icon={app.icon} size={52} />
-                            <span className="dock-tooltip">{app.label}</span>
+                            <span className="dock-tooltip">{app.name}</span>
                             {entry && <i />}
                         </button>
                     );
@@ -275,11 +272,8 @@ function Toolbar({
                         <button
                             key={key}
                             className="dock-window"
-                            aria-label={
-                                (w.minimized ? 'Restore ' : 'Minimize ') +
-                                w.name
-                            }
-                            aria-pressed={!w.minimized}
+                            aria-label={w.name + ', open'}
+                            data-minimized={w.minimized}
                             onClick={() => toggleMinimize(key)}
                         >
                             <Icon icon={w.icon} size={52} />

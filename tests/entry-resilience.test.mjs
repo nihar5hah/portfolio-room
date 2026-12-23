@@ -208,3 +208,88 @@ test('every transition out of monitor restores room state, and mobile entries op
     listeners.enterMonitor('begu');
     assert.deepEqual(events, ['/desktop/', '/desktop/?app=begu']);
 });
+
+/** Resources with a hand-driven image and frames: when do models start? */
+function blueprintFirst() {
+    const Resources = load('../src/Application/Utils/Resources.ts', {
+        three: THREE,
+        'three/examples/jsm/loaders/GLTFLoader.js': {
+            GLTFLoader: class {
+                setMeshoptDecoder() {
+                    return this;
+                }
+            },
+        },
+        '../UI/blueprint': { blueprintUrl: () => '/room/blueprint.webp' },
+        // Transpiled to ES5, Resources calls its base class as a function.
+        './EventEmitter': { default: function () {} },
+    });
+    const saved = [globalThis.Image, globalThis.requestAnimationFrame];
+    const state = { requested: [], frames: [], started: 0 };
+    globalThis.Image = class {
+        set src(url) {
+            state.requested.push(url);
+        }
+        decode() {
+            return new Promise((resolve) => (state.decoded = resolve));
+        }
+    };
+    globalThis.requestAnimationFrame = (fn) => state.frames.push(fn);
+    Resources.prototype.startLoading = () => state.started++;
+    state.restore = () =>
+        ([globalThis.Image, globalThis.requestAnimationFrame] = saved);
+    new Resources([]);
+    return state;
+}
+
+/** Let promises settle; timers in these tests are the mocked ones. */
+const settled = () => new Promise(setImmediate);
+
+test('the models start downloading only after the loading blueprint has shown', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const state = blueprintFirst();
+    try {
+        t.mock.timers.tick(1000);
+        await settled();
+        assert.deepEqual(state.requested, ['/room/blueprint.webp']);
+        assert.equal(state.started, 0, 'not while the blueprint loads');
+        state.decoded();
+        await settled();
+        t.mock.timers.tick(1000);
+        assert.equal(state.started, 0, 'nor before it has been painted');
+        state.frames.shift()();
+        assert.equal(state.started, 0, 'that frame is still being drawn');
+        state.frames.shift()();
+        assert.equal(state.started, 1, 'the models start once it has shown');
+    } finally {
+        state.restore();
+    }
+});
+
+test('a tab that never paints, or an image that never arrives, still gets its models, once', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    // Says it is visible, but no frame ever comes (measured: 78 s, 0 of 56).
+    let state = blueprintFirst();
+    try {
+        state.decoded();
+        await settled();
+        t.mock.timers.tick(1499);
+        assert.equal(state.started, 0);
+        t.mock.timers.tick(1);
+        assert.equal(state.started, 1, '1.5 s after the image is ready');
+        state.frames.forEach((run) => run());
+        t.mock.timers.tick(10_000);
+        assert.equal(state.started, 1, 'a late frame does not start it again');
+    } finally {
+        state.restore();
+    }
+    state = blueprintFirst();
+    try {
+        t.mock.timers.tick(3999);
+        assert.equal(state.started, 0);
+        t.mock.timers.tick(1);
+        assert.equal(state.started, 1, '4 s without the image');
+    } finally {
+        state.restore();
+    }
+});

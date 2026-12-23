@@ -1,183 +1,311 @@
 {
     "projects": [
         {
-            "id": "kalexam",
-            "title": "KalExam \u2013 AI-Powered Learning & Evaluation Platform",
-            "description": "An AI-driven learning system that generates personalized study strategies from syllabus, study materials, and past papers.",
-            "longDescription": "KalExam is an AI-driven learning and evaluation platform that generates personalized study strategies from syllabus documents, study materials, and past papers. The system uses RAG-powered contextual learning to deliver source-grounded responses with full citation tracking, ensuring students can verify every answer against original material. It features multi-model AI routing that dynamically selects between models to optimize for speed and response quality depending on query complexity. The platform supports source ingestion from multiple formats including PDFs, websites, and YouTube transcripts, building a comprehensive knowledge base per course. A context-aware chat interface provides conversational study assistance with persistent memory across sessions. The architecture is built on a scalable async foundation with intelligent caching and real-time progress tracking for both individual and batch study workflows.",
-            "technologies": [
-                "RAG",
-                "Multi-Model AI",
-                "PDF Ingestion",
-                "YouTube Transcripts",
-                "Async Architecture",
-                "Caching"
-            ],
+            "id": "t3-swap",
+            "name": "T3 Swap",
+            "year": "2026",
+            "role": "Solo",
             "featured": true,
-            "inProgress": true,
-            "image": "/projects/kalexam.webp",
-            "imagePlaceholder": "KalExam Dashboard Screenshot",
+            "summary": "A community site for sharing custom interfaces for the T3 Code app. Copy a listing’s prompt and your own coding agent builds it into your copy.",
+            "result": "31 listings from 29 authors twelve days after launch (23 December 2026).",
+            "problem": "Listings are other people’s code, and authors wanted new versions to appear without asking me. Following their branch blindly would let anyone slip something harmful into a prompt that other people’s agents run.",
+            "work": "Every listing is pinned to exact commits. A script moves one forward by itself only when the new code stays inside the interface and adds no network calls or dependencies. Two rounds of adversarial review broke my first version, once by hiding a commit inside a git merge, and each hole was closed with a test.",
+            "outcome": "Submissions, updates and replies to issues now run without me. An AI looks at whatever the script holds back, but it can’t write anything, and a second one has to agree before anything is published. The script is still a pattern scan, so it won’t catch code written to hide, and the README says so.",
             "highlights": [
-                "RAG-powered contextual learning with source-grounded responses",
-                "Multi-model AI routing to optimize speed and response quality",
-                "Source ingestion from PDFs, websites, and YouTube transcripts",
-                "Context-aware chat interface with citation tracking",
-                "Scalable async architecture with caching and progress tracking"
+                "Search, categories and one-click prompts, readable by people and by agents",
+                "234 automated checks, and an update check every four hours",
+                "A 41-second launch video, built in code with Remotion",
+                "Not affiliated with T3 Tools"
             ],
+            "technologies": ["Node.js", "GitHub Actions", "Vercel", "Remotion"],
+            "image": "/projects/t3-swap.webp",
+            "imageAlt": "T3 Swap home page with a search field and a grid of custom interfaces",
             "links": {
-                "github": "https://github.com/nihar5hah/KalExam",
-                "demo": "https://kalexam-3666b.web.app/"
+                "demo": "https://t3swap.vercel.app",
+                "github": "https://github.com/nihar5hah/t3swap"
             }
         },
         {
-            "id": "openclaw",
-            "title": "OpenClaw Multi-Agent Orchestration System",
-            "description": "A structured 24/7 autonomous AI system built using OpenClaw with a Boss\u2013Worker architecture.",
-            "longDescription": "A structured 24/7 autonomous AI system built using OpenClaw with a Boss\u2013Worker architecture. The system implements a multi-agent delegation model with specialized roles \u2014 a Coordinator agent manages task routing, a Coder agent handles code generation and review, a Researcher agent gathers information and context, and an Extractor agent processes and structures data from various sources. Autonomous workflows run on scheduled cron jobs, enabling continuous operation without manual intervention. The infrastructure includes self-healing gateway monitoring that detects failures and automatically recovers services, ensuring high availability. Security is enforced through prompt-injection resistance mechanisms and strict role-locking safeguards that prevent agents from operating outside their designated scope. The system is controlled via a Telegram-based command interface for real-time oversight and manual overrides when needed.",
-            "technologies": [
-                "OpenClaw",
-                "Multi-Agent Systems",
-                "Cron Orchestration",
-                "Telegram API",
-                "Gateway Monitoring"
-            ],
+            "id": "farside",
+            "name": "Farside",
+            "year": "2026",
+            "role": "Solo",
             "featured": true,
-            "image": "/projects/openclaw-dashboard.webp",
-            "imagePlaceholder": "OpenClaw System Diagram",
+            "summary": "An iPhone remote for the Aside browser’s AI agents. Read, start, steer and stop a session from your phone while your Mac does the work.",
+            "result": "Works away from home on mobile data, with no VPN and no port opened on your router.",
+            "problem": "An app signed with a free Apple ID stops opening after seven days. Anyone who installed Farside without a paid developer account would lose it every week.",
+            "work": "A small agent on the Mac checks twice an hour. Before the app expires it runs the tests, then rebuilds, re-signs and reinstalls it over Wi-Fi. The iPhone can also renew itself with no Mac nearby.",
+            "outcome": "It runs on a free Apple ID and has had four releases since 15 December 2026. One limit: when a session pauses to ask something, you still answer on the Mac.",
             "highlights": [
-                "Multi-agent delegation (Coordinator, Coder, Researcher, Extractor)",
-                "Scheduled autonomous workflows via cron orchestration",
-                "Self-healing gateway monitoring & failure recovery",
-                "Prompt-injection resistance and role-locking safeguards",
-                "Telegram-based command control interface"
+                "Queue a message, steer a run or stop it",
+                "The connection is encrypted, and the phone accepts only your Mac",
+                "Uses isideload, idevice and iroh. Not affiliated with Aside"
             ],
-            "links": {}
+            "technologies": ["Swift", "SwiftUI", "Node.js", "Rust"],
+            "image": "/projects/farside.webp",
+            "imageAlt": "Farside on iPhone: the session list, and a running session with its steps",
+            "links": {
+                "github": "https://github.com/nihar5hah/farside"
+            }
+        },
+        {
+            "id": "kalexam",
+            "name": "KalExam",
+            "year": "2026",
+            "role": "Solo",
+            "featured": true,
+            "summary": "Upload your syllabus and notes the night before an exam and get a study plan for the hours you have left.",
+            "result": "Live, and rebuilt from end to end in December 2026.",
+            "problem": "Making a plan takes several slow AI steps. A refresh, a retry or a second open tab could create the same plan twice, or wipe the progress already made.",
+            "work": "Each job takes a time-limited lock in the database and saves its finished plan under its own ID in one step, so a repeat finds the existing plan and leaves progress alone. Answers list the parts of your files they came from, and questions start on a fast model that hands over to a stronger one when it needs to.",
+            "outcome": "Two saves at the same moment now produce one plan. The first pass of the rebuild also removed more code than it added.",
+            "highlights": [
+                "Reads PDF, Word and PowerPoint files, plus YouTube links",
+                "A sample plan, lesson and quiz to try before signing up",
+                "87 automated tests"
+            ],
+            "technologies": [
+                "Next.js",
+                "TypeScript",
+                "Firebase",
+                "Gemini",
+                "RAG"
+            ],
+            "image": "/projects/kalexam.webp",
+            "imageAlt": "KalExam home page: Exam kal hai? We got you.",
+            "links": {
+                "demo": "https://kalexam-3666b.web.app/",
+                "github": "https://github.com/nihar5hah/KalExam"
+            }
+        },
+        {
+            "id": "patchcage",
+            "name": "PatchCage",
+            "year": "2026",
+            "role": "Solo, college project",
+            "featured": true,
+            "summary": "A locked sandbox where an AI model proposes a fix for a security bug, and the fix only gets out after independent checks pass twice.",
+            "result": "Catches a patch that hides a bug from the scanner instead of fixing it.",
+            "problem": "The model that writes a fix can’t be trusted to say whether the fix works.",
+            "work": "PatchCage first proves the bug is real, then lets the model edit a copy of the code in a container with no network. Outside that container, it runs compile, scanner, security and unit checks, then replays the patch on a clean copy and runs all of them again. A person approves the exact patch before it leaves.",
+            "outcome": "The packaged demo repairs one SQL-injection bug from start to finish and rejects a patch that only silences the scanner. The run pictured here replays scripted model actions. It is a demonstration, not proof that any code is secure.",
+            "highlights": [
+                "Linting, type checks and Docker tests run on every push",
+                "My seventh-semester project at CHARUSAT",
+                "The terminal agent is a bundled copy of pi by Mario Zechner (MIT)"
+            ],
+            "technologies": ["Python", "Docker", "MCP", "Semgrep", "pytest"],
+            "image": "/projects/patchcage.webp",
+            "imageAlt": "PatchCage terminal run: a cheating patch is rejected, then a real fix passes every check twice",
+            "links": {
+                "github": "https://github.com/nihar5hah/patchcage"
+            }
+        },
+        {
+            "id": "room",
+            "name": "This room",
+            "year": "2026",
+            "role": "Solo, on open-source code",
+            "featured": false,
+            "summary": "A 3D model of my room, with a Mac that opens into this desktop, a husky who fetches, and a TV that follows FC Barcelona.",
+            "result": "The loading drawing appears in 2.6 seconds on a simulated slow phone, down from 25.",
+            "problem": "A room full of furniture and lamps is a lot for a phone to draw, and the first version froze while it loaded.",
+            "work": "I traced the light from every lamp, the TV, the window and the sun in Blender and packed it into one 110 KB picture. The room blends that picture only when something changes, like a lamp being clicked or the sun going down, so the floor and walls no longer work out twelve lights for every pixel. The loading drawing now comes before the heavy 3D models, and the blankets and bean bags take a fifth of the time to shape.",
+            "outcome": "In local Lighthouse tests that copy a slow phone, the loading drawing appears in 2.6 seconds instead of 25, and the page freezes for about a second instead of ten. On an M4 MacBook each frame takes roughly 10 to 25% less time to draw, depending on where you look.",
+            "highlights": [
+                "Lighting and weather follow Bengaluru in real time",
+                "Eleven hidden records, a penalty game and a full word game",
+                "Built on Henry Heffernan’s open-source room and desktop"
+            ],
+            "technologies": [
+                "Three.js",
+                "TypeScript",
+                "React",
+                "Blender",
+                "Node.js"
+            ],
+            "image": "/projects/room.webp",
+            "imageAlt": "The 3D room at night: desk under a Barcelona flag, lamp-lit floor and a sunken sofa",
+            "links": {
+                "demo": "https://www.niharshah.me",
+                "github": "https://github.com/nihar5hah/portfolio-room"
+            }
+        },
+        {
+            "id": "loopmedic",
+            "name": "LoopMedic",
+            "year": "2026",
+            "role": "Solo",
+            "featured": false,
+            "summary": "A supervisor that watches an AI agent’s tool calls and stops it repeating something that already worked.",
+            "result": "In a 120-run test, blind retries double-booked four times. LoopMedic never did.",
+            "problem": "Sometimes a booking goes through but the reply is lost. The agent can’t tell, tries again, and books the same appointment twice.",
+            "work": "LoopMedic writes a ledger entry in the same database transaction as the booking. When a call times out it checks the ledger and tells the agent what really happened.",
+            "outcome": "Each policy got 40 runs on one model. LoopMedic finished every task. So did an agent that never retried, though LoopMedic used about 17% fewer tokens than that agent. It was a small test with made-up bookings, and the public code stops just before it.",
+            "highlights": [
+                "20 scenarios, three retry policies, two runs each",
+                "Reacts only to what the agent itself can see, so the comparison is fair",
+                "No interventions on runs where nothing went wrong"
+            ],
+            "technologies": ["Python", "SQLite", "MCP", "OpenAI Agents SDK"],
+            "image": "",
+            "imageAlt": "",
+            "links": {
+                "github": "https://github.com/nihar5hah/loopmedic"
+            }
+        },
+        {
+            "id": "wifi-driver",
+            "name": "Mac Wi-Fi driver",
+            "year": "2026",
+            "role": "Solo",
+            "featured": false,
+            "summary": "A native Apple Silicon driver, Wireshark plugin and menu bar app for the TP-Link Archer T2U Plus USB adapter.",
+            "result": "",
+            "problem": "",
+            "work": "",
+            "outcome": "",
+            "highlights": [],
+            "technologies": ["C"],
+            "image": "",
+            "imageAlt": "",
+            "links": {
+                "github": "https://github.com/nihar5hah/rtl8821au-macos"
+            }
         },
         {
             "id": "mission-control",
-            "title": "Mission Control \u2013 Real-Time AI Operations Dashboard",
-            "description": "A production-grade monitoring and observability dashboard for autonomous AI agents.",
-            "longDescription": "Mission Control is a production-grade monitoring and observability dashboard purpose-built for autonomous AI agents. It provides a real-time agent activity feed that streams live updates on task execution, status changes, and inter-agent communication. The uptime and health monitoring module tracks service availability with automated alerting for degraded performance or outages. Event-driven updates are powered by Supabase Realtime, enabling instant UI synchronization without polling. A global search capability spans across logs, workflows, and agent metadata, making it easy to trace issues or audit agent behavior. The dashboard is built on a modular Next.js architecture with isolated components for each monitoring domain, allowing independent scaling and feature development.",
-            "technologies": [
-                "Next.js",
-                "Supabase Realtime",
-                "Event-Driven Architecture",
-                "Monitoring",
-                "TypeScript"
-            ],
-            "featured": true,
-            "image": "/projects/mission-control.webp",
-            "imagePlaceholder": "Mission Control Dashboard Screenshot",
+            "name": "Mission Control",
+            "year": "2026",
+            "role": "Solo",
+            "featured": false,
+            "summary": "A live dashboard for my AI agents: what each one is doing, whether it is healthy, and what it has finished.",
+            "result": "",
+            "problem": "",
+            "work": "Agent activity streams in through Supabase Realtime, so the page updates without polling. Health and uptime sit beside it, and one search covers logs, workflows and agents.",
+            "outcome": "",
             "highlights": [
-                "Real-time agent activity feed",
-                "Uptime & health monitoring",
-                "Event-driven updates via Supabase Realtime",
-                "Global search across logs & workflows",
-                "Modular Next.js architecture"
+                "Live activity feed",
+                "Uptime and health checks",
+                "One search across logs and workflows"
             ],
+            "technologies": ["Next.js", "TypeScript", "Supabase"],
+            "image": "/projects/mission-control.webp",
+            "imageAlt": "Mission Control dashboard with agent, token and task counts",
             "links": {
-                "github": "https://github.com/nihar5hah/mission-control",
-                "demo": "https://mission-control-one-gold.vercel.app"
+                "demo": "https://mission-control-one-gold.vercel.app",
+                "github": "https://github.com/nihar5hah/mission-control"
             }
         },
         {
             "id": "voiceserve",
-            "title": "VoiceServe for PetPooja \u2013 AI Voice Ordering & Analytics System",
-            "description": "An end-to-end voice AI ordering system with real-time upselling, order automation, and live restaurant analytics.",
-            "longDescription": "VoiceServe for PetPooja is a production-style Voice AI system that converts customer calls into structured, analytics-ready restaurant orders. A Retell voice agent handles live conversations, validates spoken menu items against the catalog, recommends high-confidence add-ons, and triggers order creation through FastAPI services. The backend exposes focused APIs for menu validation, order processing, and recommendation workflows, while Supabase PostgreSQL stores operational and analytics data. Upsell intelligence is powered by association rule mining on transaction patterns to surface combo opportunities in real time. A Next.js dashboard streams live updates with Supabase Realtime so owners can monitor order flow, conversion behavior, and recommendation impact without polling. The closed-loop architecture continuously learns from each completed order to improve future upsell relevance and decision quality.",
-            "technologies": [
-                "FastAPI",
-                "Next.js 14",
-                "Supabase",
-                "Retell AI",
-                "Association Rule Mining",
-                "PostgreSQL"
-            ],
-            "featured": true,
-            "image": "/projects/voiceserve.webp",
-            "imagePlaceholder": "VoiceServe Analytics Dashboard Screenshot",
+            "name": "VoiceServe",
+            "year": "2026",
+            "role": "Hackathon",
+            "featured": false,
+            "summary": "AI phone ordering for restaurants. It checks the menu, suggests add-ons and turns a call into an order.",
+            "result": "",
+            "problem": "",
+            "work": "A Retell agent takes the call. FastAPI services check each spoken item against the menu, suggest add-ons that sell well together, and create the order. The owner’s dashboard updates live.",
+            "outcome": "",
             "highlights": [
-                "AI-powered voice ordering with real-time upselling and order automation",
-                "FastAPI APIs for menu validation, order processing, and recommendations",
-                "Data-driven upsell engine using association rule mining",
-                "Real-time analytics dashboard with Next.js and Supabase",
-                "Closed-loop learning where each order improves future recommendations"
+                "Built for the PetPooja hackathon track",
+                "Add-ons come from patterns in past orders",
+                "Live order and sales dashboard"
             ],
+            "technologies": ["FastAPI", "Next.js", "Supabase", "Retell"],
+            "image": "/projects/voiceserve.webp",
+            "imageAlt": "VoiceServe for PetPooja home page",
             "links": {
-                "github": "https://github.com/nihar5hah/VoiceServe-for-PetPooja",
-                "demo": "https://pet-pooja-kappa.vercel.app"
+                "demo": "https://pet-pooja-kappa.vercel.app",
+                "github": "https://github.com/nihar5hah/VoiceServe-for-PetPooja"
             }
         },
         {
             "id": "hireai",
-            "title": "HireAI",
-            "description": "AI-driven platform to evaluate candidates strictly based on job requirements.",
-            "longDescription": "HireAI is an AI-driven platform designed to evaluate candidates strictly based on job requirements, built during a 24-hour hackathon. The system takes a job description as input and automatically extracts key skills, qualifications, and role expectations. It then generates structured, role-specific assessments that include objective questions for knowledge testing, subjective questions for behavioral evaluation, and coding challenges for technical validation. Each assessment is calibrated to the specific skill requirements of the role, ensuring fair and consistent evaluation. The platform implements skill-based evaluation workflows that score and rank candidates transparently, reducing subjectivity in the hiring process.",
-            "technologies": [
-                "AI/ML",
-                "LLMs",
-                "Job Analysis",
-                "Assessment Generation",
-                "Rapid Prototyping"
-            ],
-            "featured": true,
-            "image": "/projects/hireai.webp",
-            "imagePlaceholder": "HireAI Interface",
+            "name": "HireAI",
+            "year": "2026",
+            "role": "Hackathon",
+            "featured": false,
+            "summary": "Turns a job description into an assessment, and scores candidates on the skills the job needs.",
+            "result": "Built in 24 hours.",
+            "problem": "",
+            "work": "It reads the job description for skills and expectations, then writes objective, written and coding questions matched to the role.",
+            "outcome": "",
             "highlights": [
-                "Automated job description analysis",
-                "Structured assessment generation (objective, subjective, coding)",
-                "Skill-based evaluation workflows",
-                "Built in 24-hour hackathon"
+                "Three question types from one job description",
+                "Scoring tied to the role’s own requirements",
+                "Built in a 24-hour hackathon"
             ],
+            "technologies": ["TypeScript", "LLMs"],
+            "image": "/projects/hireai.webp",
+            "imageAlt": "HireAI home page",
             "links": {
-                "github": "https://github.com/nihar5hah/HireAI",
-                "demo": "https://hire-ai-phi.vercel.app"
+                "demo": "https://hire-ai-phi.vercel.app",
+                "github": "https://github.com/nihar5hah/HireAI"
             }
         },
         {
-            "id": "healthcare-ai",
-            "title": "Healthcare AI Agents @ Confido Health",
-            "description": "Built at Confido Health \u2014 conversational AI agents for patient communication across multiple healthcare locations.",
-            "longDescription": "Built during my internship at Confido Health, this project involves designing and optimizing conversational AI agents for patient communication across multiple healthcare locations. The core innovation is a dynamic prompt generation system that creates location-specific AI agent configurations at scale using structured JSON templates. Each configuration supports parameter injection for clinic-specific details including operating hours, available procedures, insurance information, and routing rules. The agents handle patient conversations end-to-end \u2014 from initial greeting through appointment scheduling, information delivery, and resolution. Workflow optimization ensures high task completion rates while maintaining natural, empathetic conversational flow. The architecture supports multi-location deployment from a single configuration framework.",
-            "technologies": [
-                "Conversational AI",
-                "Prompt Engineering",
-                "JSON Templates",
-                "Python",
-                "Webhooks"
-            ],
-            "featured": true,
-            "image": "/projects/healthcare-ai.webp",
-            "imagePlaceholder": "Prompt Template Generator Screenshot",
+            "id": "openclaw",
+            "name": "OpenClaw agents",
+            "year": "2025",
+            "role": "Solo setup",
+            "featured": false,
+            "summary": "My always-on team of AI agents, built on OpenClaw: one lead hands work to a coder, a researcher and an extractor.",
+            "result": "",
+            "problem": "",
+            "work": "Jobs run on schedules, a watchdog restarts the gateway when it fails, and each agent is kept to its role, which makes it harder for instructions hidden in what it reads to redirect it. I steer it from Telegram.",
+            "outcome": "",
             "highlights": [
-                "Built at Confido Health (active internship)",
-                "Dynamic prompt generation system",
-                "Location-specific AI agent configurations",
-                "Parameter injection (hours, procedures, routing)",
-                "Workflow optimization for task completion"
+                "Lead, coder, researcher and extractor roles",
+                "Restarts itself when the gateway fails",
+                "Controlled from Telegram"
             ],
+            "technologies": ["OpenClaw", "Python", "Telegram API"],
+            "image": "",
+            "imageAlt": "",
+            "links": {}
+        },
+        {
+            "id": "healthcare-ai",
+            "name": "Prompt generator",
+            "year": "2025",
+            "role": "Confido Health",
+            "featured": false,
+            "summary": "Fills one prompt template with each location’s hours, procedures and routing, so AI agents can be set up practice by practice.",
+            "result": "",
+            "problem": "",
+            "work": "I built it as a Product Intern. A template holds the parts every practice shares, and the generator adds what is different at each location.",
+            "outcome": "",
+            "highlights": [
+                "One JSON template for many locations",
+                "Fills in hours, procedures and routing",
+                "Internal tool, so there is no public link"
+            ],
+            "technologies": ["JSON templates", "Prompt design"],
+            "image": "",
+            "imageAlt": "",
             "links": {}
         },
         {
             "id": "faceattend",
-            "title": "FaceAttend",
-            "description": "Automated attendance system using computer vision and facial recognition.",
-            "longDescription": "FaceAttend is an automated attendance system built using computer vision and facial recognition techniques. The system performs real-time multi-face detection and recognition, capable of identifying multiple individuals simultaneously in a single camera frame. It uses OpenCV and deep learning models for accurate face encoding and matching against a registered database. All attendance records, user data, and face encodings are stored securely using Supabase with PostgreSQL, authentication, and storage services. The system is designed for classroom-scale deployment, handling the throughput demands of a typical class session with optimized recognition accuracy from iterative testing and parameter tuning.",
-            "technologies": [
-                "Python",
-                "OpenCV",
-                "Deep Learning",
-                "Supabase",
-                "PostgreSQL"
-            ],
-            "featured": true,
-            "image": "/projects/faceattend.webp",
-            "imagePlaceholder": "FaceAttend Demo",
+            "name": "FaceAttend",
+            "year": "2025",
+            "role": "Solo",
+            "featured": false,
+            "summary": "Marks class attendance by recognising the faces in a camera frame.",
+            "result": "",
+            "problem": "",
+            "work": "OpenCV and a face-recognition model find several people in one frame and match them against the registered list. Attendance is saved to a CSV file.",
+            "outcome": "",
             "highlights": [
-                "Real-time multi-face detection",
-                "Supabase-backed data storage",
-                "Classroom-scale deployment design"
+                "Finds several faces at once",
+                "Matches against a registered list",
+                "Attendance saved as a spreadsheet file"
             ],
+            "technologies": ["Python", "OpenCV", "pandas"],
+            "image": "/projects/faceattend.webp",
+            "imageAlt": "FaceAttend recognising faces in a camera frame",
             "links": {
                 "github": "https://github.com/nihar5hah/FaceAttend"
             }
@@ -185,229 +313,118 @@
     ],
     "experiences": [
         {
-            "id": "confido-engineer",
-            "company": "Confido Health",
-            "role": "Product Engineer Intern",
-            "period": "Jun 2026 - Present",
-            "location": "Bengaluru, India \u00b7 On-site",
-            "description": "Confido Health builds and deploys AI agents for healthcare operations, transforming healthcare's system of record to a System of Action.",
-            "achievements": [
-                "Worked on the Evals dashboard in CareOS, which shows how each practice's AI agents perform, with drill-downs into every task and conversation",
-                "Helped build the use-case Overview, which shows why each task was resolved, handed to staff, or failed, so teams can see where agents can take on more work",
-                "Contributed to the AI judge that grades agent conversations, including testing changes on past conversations with blind reviewers from several model families",
-                "Helped build a tool where practice staff describe each agent's workflow in plain steps, so grading follows how that practice works",
-                "Worked on an agent sync that flags new, renamed or retired agents for approval",
-                "Worked on fax analytics per location and on permission checks for agent performance data"
-            ],
-            "technologies": [
-                "Agentic AI",
-                "AI Evaluation",
-                "Analytics",
-                "Access Control"
-            ],
-            "current": true
-        },
-        {
             "id": "confido",
             "company": "Confido Health",
-            "role": "Product Intern",
-            "period": "May 2025 - Mar 2026",
-            "location": "Remote",
-            "description": "Worked on AI agents for healthcare practices, focusing on prompt engineering, conversation reliability, and faster communication between patients and their practice.",
-            "achievements": [
-                "Improved natural language understanding and conversational flows for patient interactions",
-                "Assisted in refining ML models and prompt logic to improve conversation accuracy",
-                "Collaborated with product and engineering teams to test and iterate AI agent workflows",
-                "Gained hands-on experience with AI systems, prompt engineering, and healthcare use cases"
-            ],
-            "technologies": [
-                "AI Agents",
-                "Prompt Engineering",
-                "Conversational AI",
-                "Python"
-            ],
-            "current": false
+            "url": "https://www.confido.health/",
+            "description": "Confido Health builds and deploys AI agents for healthcare operations.",
+            "roles": [
+                {
+                    "role": "Product Engineer Intern",
+                    "period": "Jun 2026 – Present",
+                    "location": "Bengaluru, on-site",
+                    "current": true,
+                    "achievements": [
+                        "Worked on the Evals dashboard in CareOS, which shows how each practice’s AI agents perform, down to a single conversation",
+                        "Helped build the use-case Overview, which shows why each task was resolved, handed to staff, or failed",
+                        "Contributed to the AI judge that grades agent conversations, and tested changes on past conversations with blind reviewers from several model families",
+                        "Helped build a tool where practice staff describe each agent’s workflow in plain steps, so grading follows how that practice works",
+                        "Worked on agent sync, fax analytics per location, and permission checks for agent performance data"
+                    ]
+                },
+                {
+                    "role": "Product Intern",
+                    "period": "May 2025 – Mar 2026",
+                    "location": "Remote",
+                    "current": false,
+                    "achievements": [
+                        "Designed structured prompt systems for AI agents to improve conversation reliability and task completion",
+                        "Tested agent workflows against realistic scenarios and cut metrics that didn’t help the evaluation",
+                        "Built a prompt generator that sets up AI agents with each practice’s hours and procedures"
+                    ]
+                }
+            ]
         },
         {
             "id": "crest",
             "company": "Crest Data Systems",
-            "role": "Intern",
-            "period": "Jun 2023 - Jul 2023",
-            "location": "Ahmedabad, India",
-            "description": "Assisted in software development and data-related tasks under senior engineers.",
-            "achievements": [
-                "Gained exposure to real-world development workflows and corporate engineering practices",
-                "Worked with basic scripting, debugging, and documentation tasks",
-                "Collaborated with cross-functional engineering teams"
-            ],
-            "technologies": [
-                "Software Development",
-                "Scripting",
-                "Documentation"
-            ],
-            "current": false
+            "url": "",
+            "description": "",
+            "roles": [
+                {
+                    "role": "Intern",
+                    "period": "Jun 2023 – Jul 2023",
+                    "location": "Ahmedabad",
+                    "current": false,
+                    "achievements": [
+                        "Helped with software development and data tasks under senior engineers"
+                    ]
+                }
+            ]
         }
     ],
     "skillCategories": [
         {
-            "id": "ai-automation",
-            "title": "AI & Agent Systems",
-            "icon": "Brain",
+            "id": "ai",
+            "title": "AI and agents",
             "skills": [
-                {
-                    "name": "Multi-Agent Orchestration",
-                    "icon": "Network"
-                },
-                {
-                    "name": "RAG & Evaluation Systems",
-                    "icon": "LineChart"
-                },
-                {
-                    "name": "Conversational AI",
-                    "icon": "Mic"
-                },
-                {
-                    "name": "Prompt Engineering",
-                    "icon": "MessageSquare"
-                },
-                {
-                    "name": "AI Workflow Automation",
-                    "icon": "Workflow"
-                },
-                {
-                    "name": "Autonomous Architectures",
-                    "icon": "Bot"
-                }
+                "Multi-agent orchestration",
+                "LLM evaluation",
+                "RAG",
+                "Prompt design",
+                "MCP",
+                "Workflow automation"
             ]
         },
         {
-            "id": "programming",
+            "id": "languages",
             "title": "Languages",
-            "icon": "Code",
             "skills": [
-                {
-                    "name": "Python",
-                    "icon": "FileCode"
-                },
-                {
-                    "name": "TypeScript",
-                    "icon": "Braces"
-                },
-                {
-                    "name": "JavaScript",
-                    "icon": "Braces"
-                },
-                {
-                    "name": "C / C++",
-                    "icon": "Cpu"
-                },
-                {
-                    "name": "Bash / Shell",
-                    "icon": "Terminal"
-                }
+                "Python",
+                "TypeScript",
+                "JavaScript",
+                "SQL",
+                "C / C++",
+                "Bash"
             ]
         },
         {
-            "id": "ai-ml-cv",
-            "title": "ML & Computer Vision",
-            "icon": "Eye",
+            "id": "web",
+            "title": "Web",
+            "skills": ["React", "Next.js", "Three.js"]
+        },
+        {
+            "id": "backend",
+            "title": "Backend and data",
             "skills": [
-                {
-                    "name": "OpenCV",
-                    "icon": "Scan"
-                },
-                {
-                    "name": "Deep Learning",
-                    "icon": "Layers"
-                },
-                {
-                    "name": "Face Recognition",
-                    "icon": "ScanFace"
-                },
-                {
-                    "name": "NLP",
-                    "icon": "Languages"
-                }
+                "FastAPI",
+                "MongoDB",
+                "PostgreSQL",
+                "Supabase",
+                "REST APIs and webhooks"
             ]
         },
         {
-            "id": "databases",
-            "title": "Backend & Data",
-            "icon": "Database",
-            "skills": [
-                {
-                    "name": "Supabase",
-                    "icon": "Database"
-                },
-                {
-                    "name": "PostgreSQL",
-                    "icon": "Table"
-                },
-                {
-                    "name": "Next.js",
-                    "icon": "Globe"
-                },
-                {
-                    "name": "REST APIs",
-                    "icon": "Plug"
-                },
-                {
-                    "name": "Webhooks",
-                    "icon": "Webhook"
-                }
-            ]
-        },
-        {
-            "id": "systems-devops",
-            "title": "Systems & DevOps",
-            "icon": "Server",
-            "skills": [
-                {
-                    "name": "Linux",
-                    "icon": "Terminal"
-                },
-                {
-                    "name": "Docker",
-                    "icon": "Container"
-                },
-                {
-                    "name": "SSH",
-                    "icon": "Key"
-                },
-                {
-                    "name": "System Debugging",
-                    "icon": "Bug"
-                }
-            ]
+            "id": "vision",
+            "title": "Computer vision and ML",
+            "skills": ["OpenCV", "Face recognition", "Deep learning", "NLP"]
         },
         {
             "id": "tools",
-            "title": "Tools & Platforms",
-            "icon": "Wrench",
+            "title": "Tools",
             "skills": [
-                {
-                    "name": "Git & GitHub",
-                    "icon": "GitBranch"
-                },
-                {
-                    "name": "OpenClaw",
-                    "icon": "Bot"
-                },
-                {
-                    "name": "Retell AI",
-                    "icon": "Phone"
-                }
+                "Git",
+                "GitHub Actions",
+                "Docker",
+                "Linux",
+                "Blender",
+                "DaVinci Resolve"
             ]
         }
     ],
     "siteConfig": {
         "name": "Nihar Shah",
-        "title": "Applied AI Systems Builder",
         "email": "niharshah0405@gmail.com",
-        "location": "Bengaluru, India",
-        "university": "Charotar University of Science And Technology",
-        "degree": "Bachelor of Technology: Computer Science and Engineering",
-        "graduationYear": "2027"
+        "location": "Bengaluru, India"
     },
     "socialLinks": [
         {
@@ -428,9 +445,9 @@
     ],
     "education": [
         {
-            "school": "Charotar University of Science And Technology",
-            "degree": "Bachelor of Technology: Computer Science and Engineering",
-            "period": "2023 \u2014 2027",
+            "school": "Charotar University of Science and Technology (CHARUSAT)",
+            "degree": "B.Tech, Computer Science and Engineering",
+            "period": "2023 – 2027",
             "location": "Anand, India"
         }
     ],

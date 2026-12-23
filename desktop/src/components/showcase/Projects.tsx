@@ -1,143 +1,152 @@
 import React, { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import data from '../../data/content.json';
-export const names: Record<string, string> = {
-    kalexam: 'KalExam',
-    openclaw: 'OpenClaw',
-    'mission-control': 'Mission Control',
-    voiceserve: 'VoiceServe',
-    hireai: 'HireAI',
-    'healthcare-ai': 'Healthcare AI Agents',
-    faceattend: 'FaceAttend',
-};
+import { Project, ProjectCard, ProjectImage, ProjectList } from './ProjectCard';
+
+function ProjectDetail({ project: p }: { project: Project }) {
+    const { projects } = data;
+    const next = projects[(projects.indexOf(p) + 1) % projects.length];
+    const { demo, github }: { demo?: string; github?: string } = p.links;
+    const sections = [
+        ['Problem', p.problem],
+        [p.problem || p.outcome ? 'What I did' : 'How it works', p.work],
+        ['Result', p.outcome],
+    ].filter(([, text]) => text);
+    return (
+        <article className="project-detail">
+            <Link className="back-link" to="/projects">
+                ← All projects
+            </Link>
+            <h1>{p.name}</h1>
+            <p className="page-lead">{p.summary}</p>
+            {p.result && <p className="project-result">{p.result}</p>}
+            <p className="facts">
+                {[p.year, p.role, p.technologies.join(', ')]
+                    .filter(Boolean)
+                    .join(' · ')}
+            </p>
+            <div className="page-actions">
+                {demo && (
+                    <a
+                        className="primary-link"
+                        href={demo}
+                        target="_blank"
+                        rel="noreferrer"
+                    >
+                        Open it
+                    </a>
+                )}
+                {github && (
+                    <a
+                        className={demo ? 'text-link' : 'secondary-link'}
+                        href={github}
+                        target="_blank"
+                        rel="noreferrer"
+                    >
+                        Source
+                    </a>
+                )}
+                {!demo && !github && (
+                    <Link className="text-link" to="/contact">
+                        Ask me about this project
+                    </Link>
+                )}
+            </div>
+            {p.image && <ProjectImage project={p} />}
+            {sections.map(([title, text]) => (
+                <section key={title}>
+                    <h2>{title}</h2>
+                    <p>{text}</p>
+                </section>
+            ))}
+            {p.highlights.length > 0 && (
+                <ul className="project-highlights" aria-label="Highlights">
+                    {p.highlights.map((h) => (
+                        <li key={h}>{h}</li>
+                    ))}
+                </ul>
+            )}
+            <Link className="text-link next-link" to={'/projects/' + next.id}>
+                Next: {next.name}
+            </Link>
+        </article>
+    );
+}
+
+/** Projects matching every word, wherever each one appears. */
+export function searchProjects(query: string) {
+    const words = query.trim().toLowerCase().split(/\s+/);
+    return data.projects.filter((p) => {
+        const text = [p.name, p.year, p.role, p.summary, ...p.technologies]
+            .join(' ')
+            .toLowerCase();
+        return words.every((word) => text.includes(word));
+    });
+}
+
 export default function Projects() {
     const { id } = useParams();
+    // Kept while a project is open, so going back returns to the same results.
     const [query, setQuery] = useState('');
     const project = data.projects.find((p) => p.id === id);
-    if (project)
-        return (
-            <article className="project-detail">
-                <Link className="back-link" to="/projects">
-                    ← All projects
-                </Link>
-                <span className="page-eyebrow">
-                    {project.inProgress ? 'In progress' : 'Project'}
-                </span>
-                <h1>{names[project.id] || project.title}</h1>
-                <p className="page-lead">{project.description}</p>
-                <div className="project-actions">
-                    {Object.entries(project.links)
-                        .sort(([a]) => (a === 'demo' ? -1 : 1))
-                        .map(([type, url]) => (
-                        <a
-                            className={
-                                type === 'demo' ? 'primary-link' : 'text-link'
-                            }
-                            key={type}
-                            href={url}
-                            target="_blank"
-                            rel="noreferrer"
-                        >
-                            {type === 'demo'
-                                ? 'Visit project ↗'
-                                : 'View source ↗'}
-                        </a>
-                        ))}
-                    {Object.keys(project.links).length === 0 && (
-                        <Link className="text-link" to="/contact">
-                            Ask me about this project ↗
-                        </Link>
-                    )}
-                </div>
-                <img
-                    className="project-hero"
-                    src={project.image}
-                    alt={project.imagePlaceholder}
-                />
-                <div className="detail-body">
-                    <section>
-                        <h2>What I built</h2>
-                        <p>{project.longDescription}</p>
-                        <h2>Inside the system</h2>
-                        <ul>
-                            {project.highlights.map((h) => (
-                                <li key={h}>{h}</li>
-                            ))}
-                        </ul>
-                    </section>
-                    <aside>
-                        <h3>Built with</h3>
-                        {project.technologies.map((t) => (
-                            <span className="tech-tag" key={t}>
-                                {t}
-                            </span>
-                        ))}
-                    </aside>
-                </div>
-            </article>
-        );
-    const filtered = data.projects.filter((p) =>
-        (p.title + ' ' + p.technologies.join(' '))
-            .toLowerCase()
-            .includes(query.trim().toLowerCase()),
-    );
+    if (project) return <ProjectDetail key={project.id} project={project} />;
+    const found = searchProjects(query);
+    const featured = found.filter((p) => p.featured);
+    const more = found.filter((p) => !p.featured);
     return (
         <article>
-            <span className="page-eyebrow">Projects</span>
-            <h1>Things I’ve built.</h1>
-            <p className="page-lead">
-                Agents, voice systems, and a few ideas that wouldn’t leave me
-                alone.
-            </p>
+            <h1>Projects</h1>
             <div className="project-search">
-                <label htmlFor="project-search">Search this folder</label>
+                <label htmlFor="project-search" className="sr-only">
+                    Search projects
+                </label>
                 <input
                     id="project-search"
                     type="search"
-                    placeholder="Find a project or technology…"
+                    placeholder="Search by name, technology or year"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                 />
-                <span>
-                    {filtered.length}{' '}
-                    {filtered.length === 1 ? 'project' : 'projects'}
+                <span className="facts" role="status">
+                    {found.length} {found.length === 1 ? 'project' : 'projects'}
                 </span>
             </div>
-            <div className="project-grid">
-                {filtered.map((p) => (
-                    <Link
-                        className="project-card"
-                        key={p.id}
-                        to={'/projects/' + p.id}
-                    >
-                        <div className="project-image">
-                            <img
-                                src={p.image}
-                                alt={p.imagePlaceholder}
-                                loading="lazy"
+            {featured.length > 0 && (
+                <section>
+                    <h2 className="sr-only">Featured</h2>
+                    <ul className="project-grid">
+                        {featured.map((p) => (
+                            <li className="card-slot" key={p.id}>
+                                <ProjectCard project={p} />
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
+            {more.length > 0 && (
+                <section>
+                    <h2>More projects</h2>
+                    {[...new Set(more.map((p) => p.year))].map((year) => (
+                        <section key={year}>
+                            <h3 className="row-heading">{year}</h3>
+                            <ProjectList
+                                dated={false}
+                                projects={more.filter((p) => p.year === year)}
                             />
-                            {p.inProgress && (
-                                <span className="file-badge">In progress</span>
-                            )}
-                        </div>
-                        <div className="project-card-copy">
-                            <h2>
-                                {names[p.id] || p.title}
-                                <span aria-hidden="true">→</span>
-                            </h2>
-                            <p>{p.description}</p>
-                            <span className="file-meta">
-                                {p.technologies.slice(0, 2).join(' / ')}
-                            </span>
-                        </div>
-                    </Link>
-                ))}
-            </div>
-            {!filtered.length && (
+                        </section>
+                    ))}
+                </section>
+            )}
+            {!found.length && (
                 <div className="empty-state">
-                    <h2>No files found.</h2>
+                    <h2>No projects found</h2>
                     <p>Try a project name, Python, or RAG.</p>
-                    <button onClick={() => setQuery('')}>Clear search</button>
+                    <button
+                        className="secondary-link"
+                        onClick={() => setQuery('')}
+                    >
+                        Clear search
+                    </button>
                 </div>
             )}
         </article>

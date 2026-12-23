@@ -71,7 +71,7 @@ class Media {
     }
 }
 
-function room() {
+function room(dataSaver = false) {
     const listeners = new Map();
     const bus = {
         on(name, callback) {
@@ -127,6 +127,7 @@ function room() {
     const albumModule = load('../src/Application/Audio/AlbumAudio.ts', {
         '../UI/EventBus': { default: bus },
         './Volume': volume,
+        '../Utils/Quality': { savesData: () => dataSaver },
         '../../../config/audio-library.json': {
             default: JSON.parse(source('../config/audio-library.json')),
         },
@@ -174,7 +175,7 @@ test('room ambience and effects play on <audio> elements, never Web Audio', asyn
         r.bus.dispatch('loadingScreenDone');
         assert.equal(dry.paused, false, 'office ambience plays');
         assert.equal(dry.preload, 'auto', 'fetched once sound is on');
-        assert.equal(wet.paused, false, 'muffled copy runs alongside');
+        assert.ok(wet.paused, 'the muffled copy waits until it can be heard');
         assert.equal(music.paused, false, 'music plays');
         const [startup] = manager.playing;
         assert.match(startup.src, /startup\.mp3$/);
@@ -227,6 +228,7 @@ test('room ambience and effects play on <audio> elements, never Web Audio', asyn
         r.fire('mousedown', { inComputer: true });
         assert.equal(manager.playing.size, 0, 'muted input is silent');
         dry.currentTime = 7.5;
+        manager.update(1000);
         r.bus.dispatch('muteToggle', false);
         assert.ok(!dry.paused && !wet.paused && !music.paused);
         assert.equal(wet.currentTime, 7.5, 'copies realigned');
@@ -241,6 +243,7 @@ test('media the browser paused resumes when the page returns; a chosen pause doe
         const manager = new r.Manager();
         await flush();
         r.bus.dispatch('loadingScreenDone');
+        manager.update(1000); // at the Mac: both loops can be heard
         const music = manager.album.audio;
         // Browser-initiated pause (hidden page / back-forward cache).
         for (const el of [manager.dry, manager.wet, music]) el.paused = true;
@@ -264,6 +267,71 @@ test('media the browser paused resumes when the page returns; a chosen pause doe
         r.bus.dispatch('muteToggle', true);
         r.fireWindow('pageshow');
         assert.ok(manager.dry.paused && music.paused);
+    } finally {
+        r.restore();
+    }
+});
+
+test('Enter fetches only what can be heard; the rest waits for the Mac or a storm', async () => {
+    const r = room();
+    try {
+        const manager = new r.Manager();
+        await flush();
+        const { dry, wet, templates } = manager;
+        const waiting = () => {
+            const names = Object.keys(templates).filter((name) =>
+                templates[name].every((el) => el.preload === 'none'),
+            );
+            if (wet.preload === 'none') names.push('wet');
+            return names.sort();
+        };
+        const mac = ['ccType', 'keyboardKeydown', 'mouseDown', 'mouseUp'];
+        r.bus.dispatch('loadingScreenDone');
+        manager.update(20000);
+        assert.equal(dry.preload, 'auto');
+        assert.deepEqual(waiting(), [...mac, 'startup', 'thunder', 'wet']);
+        assert.equal(wet.plays, 0);
+        r.bus.dispatch('weather', { rain: 1, storm: true });
+        assert.deepEqual(waiting(), [...mac, 'startup', 'wet']);
+        r.bus.dispatch('enterMonitor');
+        assert.deepEqual(waiting(), ['startup']);
+        assert.equal(wet.plays, 0, 'still too far away to hear it');
+
+        // The muffled loop takes a second to arrive: it must join the dry
+        // loop where that is by then, not where it was when asked for.
+        const { play } = wet;
+        wet.play = function () {
+            this.paused = false;
+            this.plays++;
+            return Promise.resolve();
+        };
+        dry.currentTime = 5;
+        manager.update(6000);
+        assert.equal(wet.plays, 1);
+        dry.currentTime = 6.2;
+        wet.onplaying();
+        assert.equal(wet.currentTime, 6.2, 'in step once it starts');
+        wet.play = play;
+        manager.update(20000);
+        assert.equal(wet.paused, false, 'and it stays in step from then on');
+        assert.equal(wet.plays, 1);
+    } finally {
+        r.restore();
+    }
+});
+
+test('with data saver on, Enter stays silent until the visitor asks for sound', async () => {
+    const r = room(true);
+    try {
+        const manager = new r.Manager();
+        await flush();
+        r.bus.dispatch('loadingScreenDone');
+        assert.ok(r.elements.every((el) => el.paused));
+        const sounds = r.elements.filter((el) => el.src);
+        assert.ok(sounds.length > 10);
+        assert.ok(sounds.every((el) => el.preload === 'none'));
+        r.bus.dispatch('muteToggle', false);
+        assert.ok(!manager.dry.paused && !manager.album.audio.paused);
     } finally {
         r.restore();
     }

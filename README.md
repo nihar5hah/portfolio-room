@@ -12,7 +12,7 @@ A portfolio you walk into. It's a 3D model of my room in the browser, with a Mac
 - **Begu.** My Siberian husky walks the room, naps, eats, and fetches the football when you kick it. Click him to pet him, or open his chat to ask about my work (Gemini, grounded in my profile).
 - **A record hunt.** Eleven album sleeves are hidden around the room; clicking one plays its album. Find them all to unlock a gold record and the Graduation Bear, whose shutter shades light up when you click him.
 - **Match night.** The TV shows FC Barcelona's live match board from ESPN data, and the PS5 has a penalty shootout.
-- **Bangalore outside.** The lighting follows Bangalore time, the window shows live weather with rain and thunder, and a wall clock keeps time. Try `?time=21:00`.
+- **Bangalore outside.** The lighting follows Bangalore time, with path-traced light on the floor and walls ([docs/LIGHTING.md](docs/LIGHTING.md)), the window shows live weather with rain and thunder, and a wall clock keeps time. Try `?time=21:00`.
 - **Messi.** The framed shirts say GOAT. Click one.
 
 | At the desk | The lounge |

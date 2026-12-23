@@ -1,9 +1,15 @@
+// React's development build warns about layout effects on every server render.
+process.env.NODE_ENV = 'production';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { decodeHTML } = require('entities');
+const babel = require('@babel/core');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const { MemoryRouter, Routes, Route } = require('react-router-dom');
 const data = require('../desktop/src/data/content.json');
 const notes = require('../desktop/src/data/notes.json');
 const root = path.resolve(__dirname, '..');
@@ -16,21 +22,253 @@ test('upstream source assets remain available for provenance', () => {
         assert.equal(digest(path.join(root, file)), hash, file);
 });
 
+// The desktop's pages, compiled as webpack does, so tests can render them.
+require.extensions['.tsx'] = (module, filename) =>
+    module._compile(
+        babel.transformSync(fs.readFileSync(filename, 'utf8'), {
+            filename,
+            babelrc: false,
+            configFile: false,
+            presets: [
+                ['@babel/preset-env', { targets: { node: 'current' } }],
+                '@babel/preset-react',
+                '@babel/preset-typescript',
+            ],
+        }).code,
+        filename,
+    );
+const page = (name) =>
+    require(`../desktop/src/components/showcase/${name}.tsx`);
+const PAGES = {
+    '/': 'Home',
+    '/about': 'About',
+    '/experience': 'Experience',
+    '/projects': 'Projects',
+    '/projects/:id': 'Projects',
+    '/notes': 'Notes',
+    '/notes/:id': 'Notes',
+    '/contact': 'Contact',
+};
+const render = (url) =>
+    renderToStaticMarkup(
+        React.createElement(
+            MemoryRouter,
+            { initialEntries: [url] },
+            React.createElement(
+                Routes,
+                null,
+                Object.entries(PAGES).map(([path, name]) =>
+                    React.createElement(Route, {
+                        key: path,
+                        path,
+                        element: React.createElement(page(name).default),
+                    }),
+                ),
+            ),
+        ),
+    );
+const projectById = (id) => data.projects.find((p) => p.id === id);
+
+/** Width and height of a WebP file, from its header. */
+function webpSize(file) {
+    const b = fs.readFileSync(file);
+    const chunk = b.toString('ascii', 12, 16);
+    if (chunk === 'VP8X')
+        return [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)];
+    if (chunk === 'VP8 ')
+        return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+    const bits = b.readUInt32LE(21); // VP8L
+    return [1 + (bits & 0x3fff), 1 + ((bits >> 14) & 0x3fff)];
+}
+
 test('Nihar content is complete and public destinations are safe', () => {
     assert.equal(data.siteConfig.name, 'Nihar Shah');
-    assert.equal(data.projects.length, 7);
-    assert.equal(new Set(data.projects.map((p) => p.id)).size, 7);
+    assert.ok(data.projects.length >= 7);
+    assert.equal(
+        new Set(data.projects.map((p) => p.id)).size,
+        data.projects.length,
+    );
+    assert.ok(data.projects.filter((p) => p.featured).length >= 2);
     for (const project of data.projects) {
-        assert.ok(project.longDescription.length > 150, project.id);
-        assert.ok(project.highlights.length >= 3, project.id);
-        assert.ok(fs.existsSync(path.join(root, 'static', project.image)));
+        for (const key of ['name', 'role', 'summary'])
+            assert.ok(project[key], `${project.id}: ${key}`);
+        assert.match(project.year, /^20\d\d$/, project.id);
         for (const url of Object.values(project.links))
             assert.equal(new URL(url).protocol, 'https:');
     }
-    assert.equal(data.experiences.length, 3);
-    assert.equal(data.skillCategories.length, 6);
-    assert.equal(notes.length, 2);
+    assert.ok(data.experiences.length >= 2);
+    for (const company of data.experiences)
+        for (const role of company.roles)
+            assert.ok(role.role && role.period, company.id);
+    assert.ok(data.skillCategories.length >= 6);
+    assert.ok(notes.length >= 2);
     for (const note of notes) assert.ok(note.body.length > 1000);
+    const dates = notes.map((n) => n.date);
+    assert.deepEqual(dates, [...dates].sort().reverse(), 'newest first');
+});
+
+test('no placeholder text is left in the content', () => {
+    const left = JSON.stringify([data, notes]).match(/@@\w*(@@)?/g) ?? [];
+    assert.deepEqual(left, []);
+});
+
+test('project pictures exist and reserve their real shape', () => {
+    for (const p of data.projects) {
+        if (!p.image) continue;
+        assert.ok(p.imageAlt, `${p.id}: imageAlt`);
+        const file = path.join(root, 'static', p.image);
+        assert.ok(fs.existsSync(file), `static${p.image} is missing`);
+        const [, width, height] = render('/projects/' + p.id).match(
+            /<img[^>]* width="(\d+)" height="(\d+)"/,
+        );
+        assert.deepEqual(
+            [Number(width), Number(height)],
+            webpSize(file),
+            `${p.image}: list its size in SIZES (ProjectCard.tsx)`,
+        );
+    }
+});
+
+test('every page renders its data, with one heading and nothing undefined', () => {
+    const urls = [
+        ...Object.keys(PAGES).filter((path) => !path.includes(':')),
+        ...data.projects.map((p) => '/projects/' + p.id),
+        ...notes.map((n) => '/notes/' + n.id),
+    ];
+    for (const url of urls) {
+        const html = render(url);
+        assert.doesNotMatch(html, /undefined|\[object|NaN|Invalid Date/, url);
+        assert.doesNotMatch(html, /<(h\d|p|li|section|ul)[^>]*><\/\1>/, url);
+        assert.equal(html.match(/<h1[ >]/g)?.length, 1, `${url}: one h1`);
+        // In the room the desktop is a frame that may only show this site.
+        for (const [link] of html.matchAll(/<a [^>]*href="https?:[^>]*>/g))
+            assert.match(link, /target="_blank"/, url);
+        for (const [, id] of html.matchAll(/href="\/projects\/([^"]+)"/g))
+            assert.ok(projectById(id), `${url} links to project ${id}`);
+    }
+});
+
+test('a project page shows only the sections it has text for', () => {
+    for (const p of data.projects) {
+        const html = render('/projects/' + p.id);
+        const told = p.problem || p.outcome;
+        assert.deepEqual(
+            [...html.matchAll(/<h2>(.*?)<\/h2>/g)].map((m) => m[1]),
+            [
+                p.problem && 'Problem',
+                p.work && (told ? 'What I did' : 'How it works'),
+                p.outcome && 'Result',
+            ].filter(Boolean),
+            p.id,
+        );
+        assert.equal(
+            html.includes('Ask me about this project'),
+            !Object.keys(p.links).length,
+            p.id,
+        );
+    }
+    const last = data.projects[data.projects.length - 1];
+    assert.ok(
+        decodeHTML(render('/projects/' + last.id)).includes(
+            'Next: ' + data.projects[0].name,
+        ),
+        'the last project leads back to the first',
+    );
+});
+
+test('project search covers name, year, role, summary and technology', () => {
+    const { searchProjects } = page('Projects');
+    const ids = (query) => searchProjects(query).map((p) => p.id);
+    assert.equal(ids('  ').length, data.projects.length);
+    assert.deepEqual(ids('kalexam'), ['kalexam']);
+    assert.ok(ids('2025').length && !ids('2025').includes('kalexam'));
+    assert.ok(ids('hackathon').includes('hireai'), 'role');
+    assert.ok(ids('restaurants').includes('voiceserve'), 'summary');
+    assert.deepEqual(ids('python 2025 faces'), ['faceattend'], 'every word');
+    assert.deepEqual(ids('no such thing'), []);
+});
+
+test('both pages describe Nihar the same way without JavaScript', () => {
+    for (const file of ['src/index.html', 'desktop/public/index.html']) {
+        const html = fs.readFileSync(path.join(root, file), 'utf8');
+        const text = html.replace(/\s+/g, ' ');
+        assert.ok(
+            text.includes(
+                'Product Engineer Intern at Confido Health, working on agentic AI for healthcare operations.',
+            ),
+            file,
+        );
+        assert.doesNotMatch(text, /building agentic|Applied AI/i, file);
+        for (const id of [
+            't3-swap',
+            'farside',
+            'kalexam',
+            'patchcage',
+            'loopmedic',
+            'mission-control',
+            'voiceserve',
+            'hireai',
+        ])
+            for (const url of Object.values(projectById(id).links))
+                assert.ok(html.includes(`href="${url}"`), `${file}: ${url}`);
+        assert.match(
+            html,
+            /<link rel="canonical" href="https:\/\/www\.niharshah\.me\//,
+        );
+    }
+    const person = JSON.parse(
+        fs
+            .readFileSync(path.join(root, 'src/index.html'), 'utf8')
+            .match(
+                /<script type="application\/ld\+json">([\s\S]*?)<\/script>/,
+            )[1],
+    );
+    assert.equal(person['@type'], 'Person');
+});
+
+test('text, links and filled buttons keep 4.5:1 contrast in both themes', () => {
+    const css = fs.readFileSync(
+        path.join(root, 'desktop/src/index.css'),
+        'utf8',
+    );
+    const light = (hex) => {
+        const full = hex.length === 4 ? hex.replace(/\w/g, '$&$&') : hex;
+        const [r, g, b] = full
+            .match(/\w\w/g)
+            .map((v) => parseInt(v, 16) / 255)
+            .map((v) =>
+                v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
+            );
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a, b) => {
+        const [low, high] = [light(a), light(b)].sort((x, y) => x - y);
+        return (high + 0.05) / (low + 0.05);
+    };
+    const tokens = (rule) =>
+        Object.fromEntries(
+            [...css.matchAll(rule)].flatMap(([, body]) =>
+                [...body.matchAll(/--mac-([\w-]+): (#\w+);/g)].map((m) => [
+                    m[1],
+                    m[2],
+                ]),
+            ),
+        );
+    const base = tokens(/^:root \{([\s\S]*?)\n\}/gm);
+    const dark = tokens(/^html\[data-theme='dark'\] \{([\s\S]*?)\n\}/gm);
+    for (const [name, t] of [
+        ['light', base],
+        ['dark', { ...base, ...dark }],
+    ]) {
+        for (const ink of ['text', 'muted', 'link', 'red'])
+            for (const paper of ['window', 'card'])
+                assert.ok(
+                    ratio(t[ink], t[paper]) >= 4.5,
+                    `${name}: ${ink} on ${paper}`,
+                );
+        for (const fill of ['blue', 'blue-hover'])
+            assert.ok(ratio('#ffffff', t[fill]) >= 4.5, `${name}: ${fill}`);
+    }
 });
 
 test('production room and desktop include resolvable entry assets and original resume', () => {

@@ -4,22 +4,17 @@ import GEOMETRY from './geometry';
 function Credits(props: WindowAppProps) {
     return (
         <Window
-            {...GEOMETRY.credits()}
-            windowTitle="About this computer"
+            geometry={GEOMETRY.credits}
+            windowTitle="About This Mac"
             windowBarIcon="credits"
             closeWindow={props.onClose}
             minimizeWindow={props.onMinimize}
             onInteract={props.onInteract}
             active={props.active}
-            bottomLeftText="Built on a generous foundation"
+            bottomLeftText="Credits"
         >
             <article className="credits-page">
-                <span className="page-eyebrow">Nihar OS</span>
-                <h1>
-                    Standing on
-                    <br />
-                    good work.
-                </h1>
+                <h1>About This Mac</h1>
                 <p>
                     This portfolio is a direct adaptation of Henry Heffernan’s
                     3D portfolio and desktop repositories. His room, camera
@@ -82,9 +77,9 @@ function Credits(props: WindowAppProps) {
                         The lounge’s leather ottoman (Caspian Fortune), side
                         table and succulent (James Ray Cock), throw pillows
                         (Serhii Khromov), the pit’s concrete-and-oak coffee
-                        table (Amin), the potted plants (Rico Cilliers) and the
-                        ceiling fan (Ulan Cabanilla), CC0 scans with smaller
-                        textures.{' '}
+                        table (Amin), the potted plants (Rico Cilliers), the
+                        ceiling fan (Ulan Cabanilla) and the floorboards
+                        (Dimitrios Savva), CC0 scans with smaller textures.{' '}
                         <a
                             href="https://polyhaven.com/models"
                             target="_blank"

@@ -62,6 +62,34 @@ render, synchronised with a 1-pixel read-back; compare within a row.
 | Album art + labels + shirt | 3.2 MB JPEG | 1.7 MB WebP |
 | Football | 424 KB, 11 MB GPU | 229 KB, 2.8 MB GPU |
 
+## Third pass, December 2026
+
+Measured locally: the live version (`fd6a16d`) against this one. Lighthouse
+mobile (simulated slow phone), five runs each, medians; frame times on an M4
+at 2560×1600, 21:00, CPU + GPU for one render.
+
+| | Before | After |
+| --- | --- | --- |
+| Lighthouse score | 42 | 74 |
+| Largest paint (the loading drawing) | 25.0 s | 2.6 s |
+| Main thread blocked | 9.5 s | 0.8 s |
+| Frame: opening / TV wall / bed / desk | 8.4 / 7.1 / 6.4 / 6.3 ms | 6.2 / 5.6 / 4.8 / 5.6 ms |
+| Shadow pass | up to 30×/s while Begu walks | once |
+| Shader programs compiled for the mirror | a second copy of each | 0 |
+| Blueprint on phones | 118 KB | 44 KB |
+
+- The blueprint is painted before the models start (`Utils/Resources.ts`), with
+  a time limit for tabs that never paint.
+- Blankets and bean bags drape with an index of the triangles under each point
+  (`Lounge.ts surfaceAt`): same shape, a fifth of the time.
+- The floor and walls read traced light (docs/LIGHTING.md).
+- The mirror's snapshot shares the screen's shaders.
+- A 30 fps cap (iOS Low Power Mode, Energy Saver) is recognised and no longer
+  drags the resolution down to 0.6×.
+- The Graduation Bear downloads when he is earned.
+- Only the sounds needed now are fetched; the match board polls every 20 s only
+  around a live match; the room rests while the PS5 or TV view covers it.
+
 ## How it works
 
 ### Quality tiers and the governor (`src/Application/Utils/Quality.ts`)
@@ -146,7 +174,9 @@ never merged.
 - Album art: only what is on screen (the room's sleeves, the record on the
   turntable) is fetched, decoded off the main thread; other covers load
   when their album plays.
-- Sound: nothing is fetched until the visitor turns sound on.
+- Sound: Enter fetches the room's ambience and the song; the Mac's sounds wait
+  for the Mac, thunder for a storm, and with data saver on nothing plays until
+  the visitor asks.
 - The desktop iframe loads when the visitor heads for the Mac (the lid
   starting to open, an app link), or when the room is idle on capable
   devices; never on phones.
@@ -200,15 +230,9 @@ never merged.
 
 ## Next steps, if needed
 
-- The Graduation Bear (245 KB) downloads with the room though it only
-  appears once every record is found; loading it later means repeating the
-  room's colour, merge and quality passes for it.
-- The bed and suitcase are built from separate copies of identical
-  materials, so their pieces never merge; sharing those materials would
-  save ~30 more draw calls.
+- The bed is built from separate copies of identical materials, so its pieces
+  never merge; sharing them would save about 8 draw calls.
 - KTX2/Basis textures would cut GPU memory further (needs the transcoder).
 - A deploy removes the previous build's chunks (`output.clean`); a tab left
   open across a deploy gets a "Try again" window for apps it had not opened
   yet. Keeping the previous chunks for a day would avoid that.
-- iOS Low Power Mode caps frames at 30; the governor reads that as slow
-  and lowers the resolution, which is harmless but not needed.

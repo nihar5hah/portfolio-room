@@ -42,6 +42,33 @@ type Standings = {
     }[];
 };
 
+const MINUTE = 60_000;
+/**
+ * How long until the next look at the score (ms): often while something may
+ * change (play, a kick-off near, a failed or stale answer), else rarely.
+ */
+export function pollDelay(
+    match: Pick<Match, 'state' | 'kickoff' | 'stale'> | undefined,
+    now = Date.now(),
+) {
+    const busy =
+        !match ||
+        match.stale ||
+        match.state === 'in' ||
+        (match.state === 'pre' &&
+            Date.parse(match.kickoff) - now < 10 * MINUTE);
+    return busy ? 20_000 : 5 * MINUTE;
+}
+
+/** "Nov 3, 8:30 pm", in the visitor's own time zone. */
+const kickoffTime = (match: Match) =>
+    new Intl.DateTimeFormat('en-IN', {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+    }).format(new Date(match.kickoff));
+
 export default class MatchBoard {
     canvas = document.createElement('canvas');
     map: THREE.CanvasTexture;
@@ -66,7 +93,8 @@ export default class MatchBoard {
         this.loading = true;
         try {
             const controller = new AbortController();
-            const timeout = window.setTimeout(() => controller.abort(), 12000);
+            // Long: a sleeping server takes ~20 s to wake for the first answer.
+            const timeout = window.setTimeout(() => controller.abort(), 30000);
             let response: Response;
             try {
                 response = await fetch('/api/barcelona', {
@@ -103,9 +131,26 @@ export default class MatchBoard {
             if (this.data) this.data.stale = true;
         } finally {
             this.loading = false;
-            this.nextPoll = performance.now() + 20000;
+            // A failed request marks what it had as stale.
+            this.nextPoll = performance.now() + pollDelay(this.data);
             this.draw();
         }
+    }
+
+    /** The board in a sentence, for screen readers (TvView.tsx). */
+    describe() {
+        const match = this.data;
+        if (!match) return this.error || 'Finding the Barcelona match…';
+        const [home, away] = match.teams;
+        if (match.state === 'pre')
+            return `Up next: ${home.name} v ${away.name}, ${match.competition}, ${kickoffTime(match)}.`;
+        // No minute while live: every change of this text is read out.
+        const score = match.teams
+            .map(({ name, score }) =>
+                score === null ? name : `${name} ${score}`,
+            )
+            .join(', ');
+        return `${match.state === 'in' ? 'Live' : match.clock}: ${score}. ${match.competition}.`;
     }
 
     update() {
@@ -189,13 +234,7 @@ export default class MatchBoard {
             '#f5f0e5',
             '600',
         );
-        const kickoff = new Intl.DateTimeFormat('en-IN', {
-            month: 'short',
-            day: 'numeric',
-            hour: 'numeric',
-            minute: '2-digit',
-        }).format(new Date(data.kickoff));
-        write(`${data.competition}  ·  ${kickoff}`, 50, 176, 23);
+        write(`${data.competition}  ·  ${kickoffTime(data)}`, 50, 176, 23);
         const x = 50,
             y = 246,
             w = 745,

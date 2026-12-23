@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import {
     createPortfolioServer,
     allowedOrigin,
+    knowledge,
     visitorKey,
     fromProxy,
     PROXY_HEADER,
@@ -150,6 +152,86 @@ test('Begu contains provider failures and rejects oversized requests', async () 
         assert.doesNotMatch(text, /private upstream|test-only-key/);
     } finally {
         await new Promise((resolve) => server.close(resolve));
+    }
+});
+
+test('a long conversation drops its oldest messages instead of failing', async () => {
+    let sent, roles;
+    const server = createPortfolioServer({
+        apiKey: 'test-only-key',
+        fetchImpl: async (_url, options) => {
+            const { contents } = JSON.parse(options.body);
+            sent = contents.map((c) => c.parts[0].text);
+            roles = contents.map((c) => c.role);
+            return Response.json({
+                candidates: [{ content: { parts: [{ text: 'Woof.' }] } }],
+            });
+        },
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+        const send = (messages) =>
+            fetch(base + '/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Origin: base },
+                body: JSON.stringify({ messages }),
+            });
+        // Eleven long messages (~66 KB, more as bytes) and a new question.
+        const long = Array.from({ length: 11 }, (_, i) => ({
+            role: i % 2 ? 'user' : 'assistant',
+            content: `${i} ` + 'é'.repeat(5000),
+        }));
+        const response = await send([
+            ...long,
+            { role: 'user', content: 'And now?' },
+        ]);
+        assert.equal(response.status, 200);
+        assert.equal(sent.at(-1), 'And now?');
+        assert.ok(sent.length > 1, 'recent context is kept');
+        assert.ok(sent[0].startsWith(`${11 - (sent.length - 1)} `));
+        assert.equal(roles[0], 'user', 'never a reply without its question');
+        assert.ok(Buffer.byteLength(sent.join('')) <= 32000);
+        // A short one goes through whole.
+        await send([
+            { role: 'user', content: 'Hi' },
+            ...long.slice(0, 1),
+            { role: 'user', content: 'And?' },
+        ]);
+        assert.equal(sent.length, 3);
+    } finally {
+        await new Promise((resolve) => server.close(resolve));
+    }
+});
+
+test("an unusable reply from the model is the model's failure (502), not the visitor's (400)", async () => {
+    for (const reply of [
+        () => new Response('<html>Bad gateway</html>'),
+        () => new Response('null'),
+        () => Response.json({ candidates: [{ content: { parts: 'x' } }] }),
+        () => Response.json({ candidates: [] }),
+    ]) {
+        const server = createPortfolioServer({
+            apiKey: 'test-only-key',
+            fetchImpl: async () => reply(),
+        });
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        const base = `http://127.0.0.1:${server.address().port}`;
+        try {
+            const response = await fetch(base + '/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Origin: base },
+                body: JSON.stringify({
+                    messages: [{ role: 'user', content: 'Hi' }],
+                }),
+            });
+            assert.equal(response.status, 502);
+            assert.match((await response.json()).error, /asking another way/);
+        } finally {
+            await new Promise((resolve) => server.close(resolve));
+        }
     }
 });
 
@@ -345,4 +427,30 @@ test('with a proxy secret, /api answers only Vercel; limits hold against rotatin
     } finally {
         await new Promise((resolve) => server.close(resolve));
     }
+});
+
+test("Begu's knowledge keeps the public rules about Confido Health", () => {
+    // What Gemini is sent: the profile with the site's projects filled in.
+    const text = knowledge;
+    const { projects } = JSON.parse(
+        readFileSync(
+            new URL('../desktop/src/data/content.json', import.meta.url),
+            'utf8',
+        ),
+    );
+    for (const { name } of projects) assert.ok(text.includes(name), name);
+    assert.doesNotMatch(text, /\{\{|undefined|\[object/);
+    // Only the rules (the lines that say NEVER) may use these words.
+    for (const line of text.split('\n')) {
+        if (/never/i.test(line)) continue;
+        // Nothing about Confido is "voice".
+        if (/confido/i.test(line)) assert.doesNotMatch(line, /voice/i, line);
+        // He worked on and helped build the evals; he didn't build them.
+        assert.doesNotMatch(
+            line,
+            /\b(built|building|created|owned|led)\b[^.]{0,20}\b(evals|ai judge|overview)/i,
+            line,
+        );
+    }
+    assert.match(text, /NEVER say he built/);
 });

@@ -29,9 +29,15 @@ for font, content in re.findall(r'<p [^>]*class="ft(\d+)">(.*?)</p>', source):
         bullet = True
         continue
     content = content.replace("&#160;", " ")
+    # Bold and italics follow from the role; left in, they split "Languages:" in two.
+    content = re.sub(r"</?[bi]>", "", content)
     content = re.sub(r'<br/>(Languages:|AI and Computer Vision:|Platforms and Tools:)', r'</p><p>\1', content)
     content = content.replace("<br/>", " ")
     content = content.replace('<a href=', '<a target="_blank" rel="noopener noreferrer" href=')
+    if content.lstrip().startswith("|") and not bullet:
+        # The PDF starts a new run at each separator; the page keeps one line.
+        blocks[-1] = re.sub(r"\s*(</\w+>)$", lambda end: f" {content.strip()}{end[1]}", blocks[-1])
+        continue
     tag = {"10": "h1", "13": "h2", "14": "h3", "18": "h3"}.get(font, "p")
     if bullet:
         blocks.append(f"<ul><li>{content}</li></ul>")
@@ -40,7 +46,7 @@ for font, content in re.findall(r'<p [^>]*class="ft(\d+)">(.*?)</p>', source):
         blocks.append(f"<{tag}{style}>{content}</{tag}>")
     bullet = False
 body = "\n".join(blocks).replace("</ul>\n<ul>", "\n")
-assert len(blocks) > 40
+assert len(blocks) > 35 and not re.search(r"<\w+[^>]*>\s*\|", body)
 # Check every word against the PDF, not a hand-maintained copy of its content.
 original = subprocess.check_output(["pdftotext", "-raw", str(pdf), "-"], text=True)
 normalize = lambda text: " ".join(text.replace("•", "").split())

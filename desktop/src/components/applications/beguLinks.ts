@@ -11,6 +11,12 @@ const HOSTS = new Set([
     'www.niharshah.me',
     'niharshah.in',
     'www.niharshah.in',
+    // The live demos in content.json.
+    't3swap.vercel.app',
+    'kalexam-3666b.web.app',
+    'mission-control-one-gold.vercel.app',
+    'pet-pooja-kappa.vercel.app',
+    'hire-ai-phi.vercel.app',
 ]);
 /** Profiles on shared sites: only Nihar's own paths. */
 const PROFILES: [host: string, path: RegExp][] = [

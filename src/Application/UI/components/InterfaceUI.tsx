@@ -55,11 +55,20 @@ export default function InterfaceUI() {
         return () => off.forEach((f) => f());
     }, []);
     if (!visible) return null;
-    function enter() {
+    function enter(event: React.MouseEvent) {
+        followFocus(event);
         const camera = new Application().camera;
         camera.freeCam = false;
         setFree(false);
         camera.trigger('enterMonitor');
+    }
+    // A key press (no pointer detail) takes the focus along into the Mac.
+    function followFocus({ detail }: React.MouseEvent) {
+        new Application().world.monitorScreen.focusWhenUsable = detail === 0;
+    }
+    function chat(event: React.MouseEvent) {
+        followFocus(event);
+        new Application().world.decor.openBegu();
     }
     function leave() {
         new Application().camera.trigger('leftMonitor');
@@ -72,7 +81,7 @@ export default function InterfaceUI() {
         >
             <button
                 id="begu-label"
-                onClick={() => new Application().world.decor.openBegu()}
+                onClick={chat}
                 aria-label="Chat with Begu, the husky (click Begu himself to pet him)"
             >
                 Begu <span>Say hi</span>
@@ -119,6 +128,30 @@ export default function InterfaceUI() {
                     </a>
                 )}
             </header>
+            {!inside && (
+                // The room's own objects, for the keyboard and screen readers:
+                // each button shows only while it has the keyboard's focus.
+                <div
+                    className="room-shortcuts"
+                    role="group"
+                    aria-label="In the room"
+                >
+                    <button onClick={() => bus.dispatch('openTv', {})}>
+                        Match night
+                    </button>
+                    <button onClick={() => bus.dispatch('openPs5', {})}>
+                        Penalty Shootout
+                    </button>
+                    <button
+                        onClick={() =>
+                            new Application().world.interactables?.toggleSleep()
+                        }
+                    >
+                        {asleep ? 'Wake up' : 'Good night'}
+                    </button>
+                    <button onClick={chat}>Chat with Begu</button>
+                </div>
+            )}
             <footer>
                 {album ? (
                     <div className="album-controls">

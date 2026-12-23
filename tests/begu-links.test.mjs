@@ -48,6 +48,13 @@ test("Begu's replies link only to Nihar's own pages", () => {
         assert.equal(safeBeguLink(bad), null, String(bad));
 });
 
+test("Begu may link every project's own pages", () => {
+    const { projects } = JSON.parse(source('../desktop/src/data/content.json'));
+    for (const { links } of projects)
+        for (const url of Object.values(links))
+            assert.ok(safeBeguLink(url), url);
+});
+
 test('the chat renders model Markdown through the link filter, no raw HTML, no images', () => {
     const begu = source('../desktop/src/components/applications/Begu.tsx');
     assert.match(begu, /<ReactMarkdown\s+skipHtml\s+components=\{MARKDOWN\}/);

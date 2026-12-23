@@ -68,6 +68,10 @@ export default class Weather {
     nextFlash = 8;
     flashes: number[] = [];
     timer: ReturnType<typeof setInterval> | undefined;
+    reducedMotion =
+        typeof matchMedia === 'function'
+            ? matchMedia('(prefers-reduced-motion: reduce)')
+            : null;
 
     constructor(start = true) {
         const query =
@@ -140,7 +144,8 @@ export default class Weather {
         this.flashes = this.flashes.map((t) => t - dt);
         while (this.flashes.length && this.flashes[0] <= 0) {
             this.flashes.shift();
-            this.flash = 0.7 + random() * 0.3;
+            // Whole-room flashes can harm; thunder alone still says storm.
+            if (!this.reducedMotion?.matches) this.flash = 0.7 + random() * 0.3;
         }
         return struck;
     }

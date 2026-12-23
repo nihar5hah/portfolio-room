@@ -11,6 +11,9 @@ import Football, { BALL_RADIUS } from './Football';
 /** Face of the back wall (the flag wall), room units. */
 const BACK_WALL = -6500;
 
+/** How far paws sink into a rug: shadows under them have to clear this. */
+const PILE = 20;
+
 export default class Decor {
     app = new Application();
     dog: THREE.Group;
@@ -236,7 +239,7 @@ export default class Decor {
             if (box.max.y < FLOOR + 130) {
                 // Rugs: something to stand on (sinking a little into the pile).
                 if (box.max.y > FLOOR + 5 && box.min.y > FLOOR - 60)
-                    nav.surface(rect, box.max.y - 20);
+                    nav.surface(rect, box.max.y - PILE);
                 return;
             }
             if (box.min.y > FLOOR + 1700) return; // above his head
@@ -418,9 +421,11 @@ export default class Decor {
     }
 
     shadowBlob: THREE.Mesh | undefined;
+    ballShadow: THREE.Mesh | undefined;
     /**
-     * A soft contact shadow under Begu, for quality tiers whose shadow map
-     * is drawn once and kept (he would otherwise leave his shadow behind).
+     * Soft contact shadows under Begu and the ball, where the shadow map is
+     * drawn once and kept (they would otherwise leave their shadows behind)
+     * or never reaches the floor (traced light, BakedLight.ts).
      */
     contactShadow(on: boolean) {
         if (!this.dog) return;
@@ -430,8 +435,8 @@ export default class Decor {
             const ctx = canvas.getContext('2d');
             if (ctx) {
                 const fade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-                fade.addColorStop(0, 'rgba(0,0,0,0.55)');
-                fade.addColorStop(0.55, 'rgba(0,0,0,0.3)');
+                fade.addColorStop(0, 'rgba(0,0,0,0.85)');
+                fade.addColorStop(0.5, 'rgba(0,0,0,0.42)');
                 fade.addColorStop(1, 'rgba(0,0,0,0)');
                 ctx.fillStyle = fade;
                 ctx.fillRect(0, 0, 64, 64);
@@ -446,13 +451,21 @@ export default class Decor {
             );
             blob.name = 'Contact shadow';
             blob.rotation.x = -Math.PI / 2;
-            blob.position.set(0, 8, 280);
+            blob.position.set(0, PILE + 8, 280);
             blob.raycast = () => undefined;
             blob.renderOrder = 1;
             this.dog.add(blob);
             this.shadowBlob = blob;
+            if (this.football) {
+                // Beside the ball, not in it: the ball spins as it rolls.
+                const under = blob.clone();
+                under.scale.set(0.8, 0.42, 1);
+                this.app.scene.add(under);
+                this.ballShadow = under;
+            }
         }
-        if (this.shadowBlob) this.shadowBlob.visible = on;
+        for (const blob of [this.shadowBlob, this.ballShadow])
+            if (blob) blob.visible = on;
     }
 
     /**
@@ -526,6 +539,10 @@ export default class Decor {
         this.floaters = this.floaters.filter((f) => f.age < f.life);
         if (!this.app.reducedMotion.matches) this.football?.update(dt);
         else if (this.football) this.football.velocity.set(0, 0);
+        if (this.ballShadow && this.football) {
+            const { x, y, z } = this.football.group.position;
+            this.ballShadow.position.set(x, y - BALL_RADIUS + PILE + 9, z);
+        }
         // Zzz while he sleeps.
         if (this.husky.asleep) {
             this.zzzTimer -= dt;

@@ -8,7 +8,7 @@ export interface HenordleAppProps extends WindowAppProps {}
 const HenordleApp: React.FC<HenordleAppProps> = (props) => {
     return (
         <Window
-            {...GEOMETRY.henordle()}
+            geometry={GEOMETRY.henordle}
             windowBarIcon="windowGameIcon"
             windowTitle="Word game"
             closeWindow={props.onClose}

@@ -224,8 +224,14 @@ function upholstery(
 const down = new THREE.Vector3(0, -1, 0);
 const ray = new THREE.Raycaster();
 
-/** Height of the first surface below (x, z) among `supports`, or `floor`. */
-function surfaceAt(
+/**
+ * Height of the first surface below (x, z) among `supports`, or `floor`.
+ * The same answer as `ray.intersectObjects(supports, true)[0]`, but a plain
+ * mesh tests only its triangles over (x, z) (see `footprints`), not every
+ * triangle: the blankets and bean bags cast ~8,600 rays while the room is
+ * built, and testing every triangle froze start-up for ~1.6 s on an M4.
+ */
+export function surfaceAt(
     supports: THREE.Object3D[],
     x: number,
     z: number,
@@ -233,8 +239,220 @@ function surfaceAt(
     from = floor + 4 * M,
 ) {
     ray.set(new THREE.Vector3(x, from, z), down);
-    const hit = ray.intersectObjects(supports, true)[0];
-    return hit ? Math.max(hit.point.y, floor) : floor;
+    let nearest = Infinity;
+    let top = floor;
+    for (const support of supports)
+        support.traverse((object) => {
+            if (
+                object.raycast === THREE.Object3D.prototype.raycast ||
+                !object.layers.test(ray.layers)
+            )
+                return;
+            const mesh = object as THREE.Mesh;
+            if (!plain(mesh)) {
+                const hits: THREE.Intersection[] = [];
+                object.raycast(ray, hits);
+                for (const hit of hits)
+                    if (hit.distance < nearest) {
+                        nearest = hit.distance;
+                        top = hit.point.y;
+                    }
+                return;
+            }
+            // Mesh.raycast's own steps, in its order: bounding sphere, then
+            // box and triangles in the mesh's local space.
+            const geometry = mesh.geometry;
+            if (geometry.boundingSphere === null)
+                geometry.computeBoundingSphere();
+            sphere
+                .copy(geometry.boundingSphere!)
+                .applyMatrix4(mesh.matrixWorld);
+            if (!ray.ray.intersectsSphere(sphere)) return;
+            const prints = footprints(mesh);
+            local.copy(ray.ray).applyMatrix4(prints.inverse);
+            if (
+                geometry.boundingBox !== null &&
+                !local.intersectsBox(geometry.boundingBox)
+            )
+                return;
+            const position = geometry.attributes.position;
+            for (const t of prints.at(x, z)) {
+                const side = prints.materials[t].side;
+                vA.fromBufferAttribute(position, prints.corners[3 * t]);
+                vB.fromBufferAttribute(position, prints.corners[3 * t + 1]);
+                vC.fromBufferAttribute(position, prints.corners[3 * t + 2]);
+                const hit =
+                    side === THREE.BackSide
+                        ? local.intersectTriangle(vC, vB, vA, true, point)
+                        : local.intersectTriangle(
+                              vA,
+                              vB,
+                              vC,
+                              side !== THREE.DoubleSide,
+                              point,
+                          );
+                if (!hit) continue;
+                point.applyMatrix4(mesh.matrixWorld);
+                const distance = ray.ray.origin.distanceTo(point);
+                if (
+                    distance < ray.near ||
+                    distance > ray.far ||
+                    distance >= nearest
+                )
+                    continue;
+                nearest = distance;
+                top = point.y;
+            }
+        });
+    return nearest < Infinity ? Math.max(top, floor) : floor;
+}
+
+const sphere = new THREE.Sphere();
+const local = new THREE.Ray();
+const [vA, vB, vC, point] = [0, 0, 0, 0].map(() => new THREE.Vector3());
+
+/** Meshes whose hit test is Mesh.raycast over fixed triangles. */
+const plain = (mesh: THREE.Mesh) =>
+    mesh.isMesh &&
+    mesh.raycast === THREE.Mesh.prototype.raycast &&
+    mesh.material !== undefined &&
+    !(mesh as THREE.SkinnedMesh).isSkinnedMesh &&
+    !(mesh.geometry.morphAttributes.position && mesh.morphTargetInfluences);
+
+type Footprints = {
+    /** Each triangle's vertex indices, as Mesh.raycast walks them. */
+    corners: number[];
+    materials: THREE.Material[];
+    inverse: THREE.Matrix4;
+    /** The triangles whose top-down footprint may cover (x, z). */
+    at: (x: number, z: number) => number[];
+    /** What the triangles were read from, to notice a moved mesh. */
+    matrix: number[];
+    geometry: THREE.BufferGeometry;
+    position: THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
+    version: number;
+    material: THREE.Material | THREE.Material[];
+};
+const footprintCache = new WeakMap<THREE.Mesh, Footprints>();
+
+/**
+ * A mesh's triangles binned by where they lie seen from above (world x, z),
+ * so a downward ray tests only those it can hit. Rebuilt if the mesh moves.
+ */
+function footprints(mesh: THREE.Mesh): Footprints {
+    const geometry = mesh.geometry;
+    const position = geometry.attributes.position;
+    const { index, drawRange } = geometry;
+    const cached = footprintCache.get(mesh);
+    const version =
+        (position as THREE.BufferAttribute).version * 1e6 +
+        (index ? index.version : -1);
+    if (
+        cached &&
+        cached.geometry === geometry &&
+        cached.position === position &&
+        cached.version === version &&
+        cached.material === mesh.material &&
+        cached.matrix.every((e, i) => e === mesh.matrixWorld.elements[i])
+    )
+        return cached;
+    // The same triangles, materials and draw range as Mesh.raycast.
+    const corners: number[] = [];
+    const materials: THREE.Material[] = [];
+    const count = index ? index.count : position.count;
+    const corner = (j: number) => (index ? index.getX(j) : j);
+    const add = (material: THREE.Material, start: number, end: number) => {
+        for (let j = start; j < end; j += 3) {
+            corners.push(corner(j), corner(j + 1), corner(j + 2));
+            materials.push(material);
+        }
+    };
+    if (Array.isArray(mesh.material))
+        for (const group of geometry.groups)
+            add(
+                mesh.material[group.materialIndex!],
+                Math.max(group.start, drawRange.start),
+                Math.min(
+                    count,
+                    group.start + group.count,
+                    drawRange.start + drawRange.count,
+                ),
+            );
+    else
+        add(
+            mesh.material,
+            Math.max(0, drawRange.start),
+            Math.min(count, drawRange.start + drawRange.count),
+        );
+    // Each footprint's box from above, padded 1 mm against rounding.
+    const boxes = new Float64Array((corners.length / 3) * 4);
+    const area = new THREE.Box2();
+    const v = new THREE.Vector3();
+    for (let t = 0; t < materials.length; t++) {
+        let x0 = Infinity,
+            x1 = -Infinity,
+            z0 = Infinity,
+            z1 = -Infinity;
+        for (let k = 0; k < 3; k++) {
+            v.fromBufferAttribute(position, corners[3 * t + k]);
+            v.applyMatrix4(mesh.matrixWorld);
+            x0 = Math.min(x0, v.x - 1);
+            x1 = Math.max(x1, v.x + 1);
+            z0 = Math.min(z0, v.z - 1);
+            z1 = Math.max(z1, v.z + 1);
+        }
+        boxes.set([x0, x1, z0, z1], 4 * t);
+        // A broken triangle (NaN) can't be hit; leave it out.
+        if (x0 <= x1 && z0 <= z1) {
+            area.expandByPoint(new THREE.Vector2(x0, z0));
+            area.expandByPoint(new THREE.Vector2(x1, z1));
+        }
+    }
+    // About two triangles per cell, at most 64 × 64 cells.
+    const n = Math.max(
+        1,
+        Math.min(64, Math.ceil(Math.sqrt(materials.length / 2))),
+    );
+    const w = (area.max.x - area.min.x) / n,
+        d = area.max.y - area.min.y > 0 ? (area.max.y - area.min.y) / n : 1;
+    const cell = (value: number, origin: number, size: number) =>
+        Math.min(
+            n - 1,
+            Math.max(0, Math.floor((value - origin) / (size || 1))),
+        );
+    const cells: number[][] = Array.from({ length: n * n }, () => []);
+    for (let t = 0; t < materials.length; t++) {
+        const [x0, x1, z0, z1] = boxes.subarray(4 * t, 4 * t + 4);
+        if (!(x0 <= x1 && z0 <= z1)) continue;
+        for (let j = cell(z0, area.min.y, d); j <= cell(z1, area.min.y, d); j++)
+            for (
+                let i = cell(x0, area.min.x, w);
+                i <= cell(x1, area.min.x, w);
+                i++
+            )
+                cells[j * n + i].push(t);
+    }
+    const none: number[] = [];
+    const prints: Footprints = {
+        corners,
+        materials,
+        inverse: mesh.matrixWorld.clone().invert(),
+        at: (x, z) =>
+            area.isEmpty() ||
+            x < area.min.x ||
+            x > area.max.x ||
+            z < area.min.y ||
+            z > area.max.y
+                ? none
+                : cells[cell(z, area.min.y, d) * n + cell(x, area.min.x, w)],
+        matrix: [...mesh.matrixWorld.elements],
+        geometry,
+        position,
+        version,
+        material: mesh.material,
+    };
+    footprintCache.set(mesh, prints);
+    return prints;
 }
 
 /**

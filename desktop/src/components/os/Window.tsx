@@ -1,100 +1,59 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { unstable_batchedUpdates } from 'react-dom';
 import { IconName } from '../../assets/icons';
+import { fitWindow, WindowGeometry } from '../applications/geometry';
 import Button from './Button';
 
 export interface WindowProps {
     closeWindow: () => void;
     minimizeWindow: () => void;
     onInteract: () => void;
-    width: number;
-    height: number;
-    top: number;
-    left: number;
+    /** Where the app opens in the current viewport; asked again when that changes. */
+    geometry: () => WindowGeometry;
     windowTitle?: string;
     bottomLeftText?: string;
-    rainbow?: boolean;
-    windowBarColor?: string;
     windowBarIcon?: IconName;
-    onWidthChange?: (width: number) => void;
     active?: boolean;
-    onHeightChange?: (height: number) => void;
 }
 
 const Window: React.FC<WindowProps> = (props) => {
     const windowRef = useRef<any>(null);
-    const contentRef = useRef<any>(null);
 
     const dragProps = useRef<{
         dragStartX: any;
         dragStartY: any;
     }>();
 
-    const [top, setTop] = useState(props.top);
-    const [left, setLeft] = useState(props.left);
-
-    const [width, setWidth] = useState(props.width);
-    const [height, setHeight] = useState(props.height);
-
-    const [contentWidth, setContentWidth] = useState(props.width);
-    const [contentHeight, setContentHeight] = useState(props.height);
+    const [box, setBox] = useState(props.geometry);
+    const { top, left, width, height } = box;
 
     const windowActive = props.active ?? true;
 
     const [isMaximized, setIsMaximized] = useState(false);
-    const [preMaxSize, setPreMaxSize] = useState({
-        width,
-        height,
-        top,
-        left,
-    });
 
     useEffect(() => {
         if (window.parent === window || document.hasFocus())
             windowRef.current?.focus();
     }, []);
-    // The size the window wants: the app's default, or the last size the visitor
-    // dragged it to. Fitting always starts from this, so a window squeezed by a
-    // narrow viewport grows back when space returns instead of staying compact.
-    const preferred = useRef({ width, height });
+    // What the visitor chose by dragging. Placing always starts from this over
+    // the app's own geometry, so a window squeezed by a narrow viewport returns
+    // to its intended place when space does.
+    const chosen = useRef<Partial<WindowGeometry>>({});
+    const place = (maximized: boolean) =>
+        setBox(
+            maximized
+                ? {
+                      top: 32,
+                      left: 0,
+                      width: window.innerWidth,
+                      height: window.innerHeight - 120,
+                  }
+                : fitWindow({ ...props.geometry(), ...chosen.current }),
+        );
     useEffect(() => {
-        const fit = () => {
-            const availableWidth = Math.max(300, window.innerWidth - 24);
-            const availableHeight = Math.max(220, window.innerHeight - 130);
-            const nextWidth = isMaximized
-                ? window.innerWidth
-                : Math.min(
-                      Math.max(preferred.current.width, 520),
-                      availableWidth,
-                  );
-            const nextHeight = isMaximized
-                ? window.innerHeight - 120
-                : Math.min(preferred.current.height, availableHeight);
-            setWidth(nextWidth);
-            setHeight(nextHeight);
-            setLeft((current) =>
-                isMaximized
-                    ? 0
-                    : Math.max(
-                          6,
-                          Math.min(current, window.innerWidth - nextWidth - 6),
-                      ),
-            );
-            setTop((current) =>
-                isMaximized
-                    ? 32
-                    : Math.max(
-                          6,
-                          Math.min(
-                              current,
-                              window.innerHeight - nextHeight - 44,
-                          ),
-                      ),
-            );
-        };
-        window.addEventListener('resize', fit);
-        return () => window.removeEventListener('resize', fit);
-    }, [isMaximized]);
+        const refit = () => place(isMaximized);
+        window.addEventListener('resize', refit);
+        return () => window.removeEventListener('resize', refit);
+    }, [isMaximized]); // eslint-disable-line react-hooks/exhaustive-deps
     // The window itself follows the cursor: during a drag it is only translated
     // (composited, no layout or shadow repaint) and a resize writes its size
     // straight to the node, at most once per frame. Both are committed to state
@@ -111,7 +70,7 @@ const Window: React.FC<WindowProps> = (props) => {
         event: React.PointerEvent<HTMLDivElement>,
         mode: 'drag' | 'resize',
     ) => {
-        if (event.button !== 0 || gesture.current) return;
+        if (event.button !== 0 || gesture.current || isMaximized) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         capture.current = { element: event.currentTarget, id: event.pointerId };
         gesture.current = mode;
@@ -161,16 +120,20 @@ const Window: React.FC<WindowProps> = (props) => {
         const resized = gesture.current === 'resize';
         gesture.current = null;
         const next = live.current;
-        if (resized)
-            preferred.current = { width: next.width, height: next.height };
-        // One synchronous render with the final geometry, then drop the
-        // translation it replaces, so the window never jumps.
-        unstable_batchedUpdates(() => {
-            setLeft(next.left);
-            setTop(next.top);
-            setWidth(next.width);
-            setHeight(next.height);
-        });
+        // A plain click on the title bar chooses nothing.
+        if (
+            next.left !== left ||
+            next.top !== top ||
+            next.width !== width ||
+            next.height !== height
+        ) {
+            chosen.current = resized
+                ? next
+                : { ...chosen.current, left: next.left, top: next.top };
+            // Render the final geometry, then drop the translation it
+            // replaces, so the window never jumps.
+            setBox(next);
+        }
         if (windowRef.current) windowRef.current.style.transform = '';
         const held = capture.current;
         capture.current = undefined;
@@ -237,42 +200,9 @@ const Window: React.FC<WindowProps> = (props) => {
         return { x, y };
     };
 
-    useEffect(() => {
-        props.onWidthChange && props.onWidthChange(contentWidth);
-    }, [props.onWidthChange, contentWidth]); // eslint-disable-line
-
-    useEffect(() => {
-        props.onHeightChange && props.onHeightChange(contentHeight);
-    }, [props.onHeightChange, contentHeight]); // eslint-disable-line
-
-    useEffect(() => {
-        setContentWidth(contentRef.current.getBoundingClientRect().width);
-    }, [width]);
-
-    useEffect(() => {
-        setContentHeight(contentRef.current.getBoundingClientRect().height);
-    }, [height]);
-
     const maximize = () => {
-        if (isMaximized) {
-            setWidth(preMaxSize.width);
-            setHeight(preMaxSize.height);
-            setTop(preMaxSize.top);
-            setLeft(preMaxSize.left);
-            setIsMaximized(false);
-        } else {
-            setPreMaxSize({
-                width,
-                height,
-                top,
-                left,
-            });
-            setWidth(window.innerWidth);
-            setHeight(window.innerHeight - 120);
-            setTop(32);
-            setLeft(0);
-            setIsMaximized(true);
-        }
+        place(!isMaximized);
+        setIsMaximized(!isMaximized);
     };
 
     const onWindowInteract = () => {
@@ -296,6 +226,7 @@ const Window: React.FC<WindowProps> = (props) => {
                         className="window-drag-handle"
                         onPointerDown={(event) => startGesture(event, 'drag')}
                         onLostPointerCapture={stopGesture}
+                        onDoubleClick={maximize}
                     />
                     <div className="traffic-lights">
                         <Button icon="close" onClick={props.closeWindow} />
@@ -307,9 +238,7 @@ const Window: React.FC<WindowProps> = (props) => {
                     </div>
                     <span className="showcase-header">{props.windowTitle}</span>
                 </header>
-                <div className="window-content" ref={contentRef}>
-                    {props.children}
-                </div>
+                <div className="window-content">{props.children}</div>
                 <footer className="window-status">
                     <span>{props.bottomLeftText}</span>
                 </footer>

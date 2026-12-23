@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import bus from '../UI/EventBus';
+import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import assetUrl from '../Utils/assetUrl';
 import { dequantize } from '../Utils/Dequantize';
 
 /**
@@ -8,8 +10,10 @@ import { dequantize } from '../Utils/Dequantize';
  * Bear turns up on the window bench beside the Graduation rug.
  * Both appear only once the count is complete (and stay for returning
  * visitors, whose finds are saved). The gold record shuffles everything;
- * the bear plays Graduation.
+ * clicking the bear lights his shades. His model is fetched only then, so
+ * he turns up a moment after the record; if it fails, the record is enough.
  */
+const BEAR_MODEL = 'models/Bear/dropout-bear.glb';
 
 const FLOOR = -3015;
 const BACK = -6500;
@@ -239,19 +243,21 @@ export default class RecordsReward {
     plaque: THREE.Group | null = null;
     bear: THREE.Group | null = null;
     glow: ReturnType<typeof shadesGlow> = null;
-    /** Seconds since the reveal started (for the pop-in). */
+    /** Seconds since each reveal started (for the pop-in). */
     age = Infinity;
+    bearAge = Infinity;
     complete = false;
 
     constructor(
         public room: THREE.Object3D,
         found: number,
         total: number,
+        /** Called for each as it appears, the other one null. */
         public onShow: (
-            plaque: THREE.Object3D,
+            plaque: THREE.Object3D | null,
             bear: THREE.Object3D | null,
         ) => void,
-        public bearModel: THREE.Object3D | null = null,
+        public loader: Pick<GLTFLoader, 'load'> | null = null,
     ) {
         // Returning visitors who already found them all: just there.
         if (total > 0 && found >= total) this.show(total, false);
@@ -267,11 +273,6 @@ export default class RecordsReward {
         this.complete = true;
         this.plaque = goldRecord(total);
         this.plaque.position.set(7700, 2250, BACK + 4);
-        // On the window bench's cushion, turned to the room.
-        this.bear = this.bearModel ? graduationBear(this.bearModel) : null;
-        this.bear?.position.set(-16900, FLOOR + 965, 5700);
-        if (this.bear) this.bear.rotation.y = Math.PI / 2 - 0.3;
-        this.glow = this.bear ? shadesGlow(this.bear) : null;
         // The room converts every material's colour to linear once, at load
         // (World.ts); these arrive later, so they convert themselves.
         const converted = new Set<THREE.Material>();
@@ -288,20 +289,42 @@ export default class RecordsReward {
                     }
             });
         this.room.add(this.plaque);
-        if (this.bear) this.room.add(this.bear);
         this.age = animate ? 0 : Infinity;
         this.pose(animate ? 0 : 1);
-        this.onShow(this.plaque, this.bear);
+        this.onShow(this.plaque, null);
+        this.loader?.load(
+            assetUrl(BEAR_MODEL),
+            ({ scene }) => this.showBear(scene, animate),
+            undefined,
+            () => undefined, // no bear, then: the gold record stays
+        );
     }
 
-    /** 0 → 1: the plaque swings up onto its hook, the bear pops in. */
+    showBear(model: THREE.Object3D, animate: boolean) {
+        this.bear = graduationBear(model);
+        // On the window bench's cushion, turned to the room.
+        this.bear.position.set(-16900, FLOOR + 965, 5700);
+        this.bear.rotation.y = Math.PI / 2 - 0.3;
+        // Before the glow: the room may swap his materials for simpler ones.
+        this.onShow(null, this.bear);
+        this.glow = shadesGlow(this.bear);
+        this.room.add(this.bear);
+        this.bearAge = animate ? 0 : Infinity;
+        this.poseBear(animate ? 0 : 1);
+    }
+
+    /** 0 → 1: the plaque swings up onto its hook. */
     pose(t: number) {
         if (!this.plaque) return;
         const ease = 1 - (1 - Math.min(1, t)) ** 3;
-        const pop = Math.min(1, t * 1.4);
-        const overshoot = 1 + Math.sin(pop * Math.PI) * 0.12;
         this.plaque.scale.setScalar(Math.max(0.001, ease));
         this.plaque.rotation.z = (1 - ease) * 0.25;
+    }
+
+    /** 0 → 1: the bear pops in. */
+    poseBear(t: number) {
+        const pop = Math.min(1, t * 1.4);
+        const overshoot = 1 + Math.sin(pop * Math.PI) * 0.12;
         this.bear?.scale.setScalar(Math.max(0.001, pop * overshoot));
     }
 
@@ -346,12 +369,8 @@ export default class RecordsReward {
 
     update(seconds: number, reducedMotion: boolean) {
         this.updateGlow(seconds, reducedMotion);
-        if (this.age === Infinity) return;
-        this.age += reducedMotion ? 10 : seconds;
-        this.pose(this.age / 0.9);
-        if (this.age >= 0.9) {
-            this.age = Infinity;
-            this.pose(1);
-        }
+        const step = reducedMotion ? 10 : seconds;
+        if (this.age < 0.9) this.pose((this.age += step) / 0.9);
+        if (this.bearAge < 0.9) this.poseBear((this.bearAge += step) / 0.9);
     }
 }

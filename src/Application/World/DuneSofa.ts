@@ -85,48 +85,73 @@ export function shadeCreases(
     const position = geometry.getAttribute('position');
     const normal = geometry.getAttribute('normal');
     const count = position.count;
-    const cell = radius;
-    const buckets = new Map<string, number[]>();
-    const key = (x: number, y: number, z: number) =>
-        `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
-    for (let i = 0; i < count; i++) {
-        const k = key(position.getX(i), position.getY(i), position.getZ(i));
-        let bucket = buckets.get(k);
-        if (!bucket) buckets.set(k, (bucket = []));
-        bucket.push(i);
+    // A grid of cells one radius wide, padded by one so every vertex has
+    // all 27 neighbours: `first` holds each cell's lowest vertex, `next`
+    // the one after it in the same cell (-1: none).
+    // ponytail: every cell in the bounds is allocated; use a Map for a
+    // piece that is huge next to `radius` (the sofa needs ~20,000).
+    const points = new Float64Array(count * 3);
+    const low = [Infinity, Infinity, Infinity];
+    const high = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < count; i++)
+        for (let c = 0; c < 3; c++) {
+            const v = (points[i * 3 + c] = component(position, i, c));
+            const at = Math.floor(v / radius);
+            if (at < low[c]) low[c] = at;
+            if (at > high[c]) high[c] = at;
+        }
+    const nx = high[0] - low[0] + 3,
+        nxy = nx * (high[1] - low[1] + 3);
+    const cellAt = (i: number) =>
+        Math.floor(points[i * 3] / radius) -
+        low[0] +
+        1 +
+        nx * (Math.floor(points[i * 3 + 1] / radius) - low[1] + 1) +
+        nxy * (Math.floor(points[i * 3 + 2] / radius) - low[2] + 1);
+    const first = new Int32Array(nxy * (high[2] - low[2] + 3)).fill(-1);
+    const next = new Int32Array(count);
+    for (let i = count - 1; i >= 0; i--) {
+        const k = cellAt(i);
+        next[i] = first[k];
+        first[k] = i;
     }
     const colors = new Float32Array(count * 3);
     const p = new THREE.Vector3();
-    const q = new THREE.Vector3();
     const n = new THREE.Vector3();
     const mean = new THREE.Vector3();
     for (let i = 0; i < count; i++) {
         p.fromBufferAttribute(position, i);
         n.fromBufferAttribute(normal, i).normalize();
-        mean.set(0, 0, 0);
-        let weight = 0;
-        const bx = Math.floor(p.x / cell),
-            by = Math.floor(p.y / cell),
-            bz = Math.floor(p.z / cell);
+        let weight = 0,
+            mx = 0,
+            my = 0,
+            mz = 0;
+        const own = cellAt(i);
         for (let dx = -1; dx <= 1; dx++)
             for (let dy = -1; dy <= 1; dy++)
-                for (let dz = -1; dz <= 1; dz++) {
-                    const bucket = buckets.get(
-                        `${bx + dx},${by + dy},${bz + dz}`,
-                    );
-                    if (!bucket) continue;
-                    for (const j of bucket) {
-                        q.fromBufferAttribute(position, j);
-                        const d = q.distanceTo(p);
+                for (let dz = -1; dz <= 1; dz++)
+                    for (
+                        let j = first[own + dx + nx * dy + nxy * dz];
+                        j >= 0;
+                        j = next[j]
+                    ) {
+                        const x = points[j * 3],
+                            y = points[j * 3 + 1],
+                            z = points[j * 3 + 2];
+                        const ax = x - p.x,
+                            ay = y - p.y,
+                            az = z - p.z;
+                        const d = Math.sqrt(ax * ax + ay * ay + az * az);
                         if (d > radius || j === i) continue;
                         const w = 1 - d / radius;
-                        mean.addScaledVector(q, w);
+                        mx += x * w;
+                        my += y * w;
+                        mz += z * w;
                         weight += w;
                     }
-                }
         let shade = 1;
         if (weight > 0) {
-            mean.divideScalar(weight);
+            mean.set(mx, my, mz).divideScalar(weight);
             // Positive when the surroundings rise above this vertex's plane.
             const cavity = mean.sub(p).dot(n) / radius;
             shade = 1 - strength * THREE.MathUtils.smoothstep(cavity, 0, 0.35);
@@ -291,16 +316,35 @@ export function splitDune(
     return group;
 }
 
+const WEAVE_SIZE = 256;
+/** The weave's pixels: always the same, so worked out once and shared. */
+let woven: { colour: Uint8Array; normal: Uint8Array } | undefined;
+
 /**
  * Tileable woven upholstery: a plain weave of soft, slightly irregular yarns
  * with a heathered mottle. Returns a colour-variation map (mean ~0.9, so it
  * barely darkens the tint) and a matching normal map, so the weave catches
- * light like cloth.
+ * light like cloth. New textures each time: every caller sets its own repeat.
  */
-export function wovenFabric(
-    size = 256,
-    threads = 16,
-): { map: THREE.DataTexture; normalMap: THREE.DataTexture } {
+export function wovenFabric(): {
+    map: THREE.DataTexture;
+    normalMap: THREE.DataTexture;
+} {
+    const { colour, normal } = (woven ??= weave(WEAVE_SIZE, 16));
+    const texture = (data: Uint8Array) => {
+        const t = new THREE.DataTexture(data, WEAVE_SIZE, WEAVE_SIZE);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.magFilter = THREE.LinearFilter;
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.generateMipmaps = true;
+        t.anisotropy = 8;
+        t.needsUpdate = true;
+        return t;
+    };
+    return { map: texture(colour), normalMap: texture(normal) };
+}
+
+function weave(size: number, threads: number) {
     let seed = 7;
     const random = () =>
         ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
@@ -365,15 +409,5 @@ export function wovenFabric(
             normal[o + 2] = Math.round((n.z * 0.5 + 0.5) * 255);
             colour[o + 3] = normal[o + 3] = 255;
         }
-    const texture = (data: Uint8Array) => {
-        const t = new THREE.DataTexture(data, size, size);
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.magFilter = THREE.LinearFilter;
-        t.minFilter = THREE.LinearMipmapLinearFilter;
-        t.generateMipmaps = true;
-        t.anisotropy = 8;
-        t.needsUpdate = true;
-        return t;
-    };
-    return { map: texture(colour), normalMap: texture(normal) };
+    return { colour, normal };
 }

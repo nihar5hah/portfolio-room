@@ -12,7 +12,7 @@ import AudioManager from '../Audio/AudioManager';
 import Interactables from './Interactables';
 import RecordsReward from './Reward';
 import bus from '../UI/EventBus';
-import { batchStatic } from '../Utils/StaticBatch';
+import { batchStatic, mergeModel } from '../Utils/StaticBatch';
 import type { QualitySettings } from '../Utils/Quality';
 export default class World {
     application: Application;
@@ -61,23 +61,32 @@ export default class World {
                     interact.sleeves,
                     (plaque, bear) => {
                         const album = () => this.audioManager.album;
-                        interact.add(plaque, () => ({
-                            label: `Gold record · all ${interact.sleeves} found · shuffle`,
-                            run: () => {
-                                album().next();
-                                bus.dispatch('muteToggle', false);
-                            },
-                        }));
-                        // Click the bear: his shutter shades light up.
-                        if (bear)
-                            interact.add(bear, () => ({
-                                label: 'The Graduation Bear',
-                                run: () => this.reward.toggleGlow(),
-                                instant: true,
+                        if (plaque)
+                            interact.add(plaque, () => ({
+                                label: `Gold record · all ${interact.sleeves} found · shuffle`,
+                                run: () => {
+                                    album().next();
+                                    bus.dispatch('muteToggle', false);
+                                },
                             }));
+                        if (!bear) return;
+                        // He arrives after the room's quality passes below:
+                        // the same ones, for him alone.
+                        const { tier } = this.application.quality;
+                        if (tier === 'low') {
+                            simplifyMaterials(bear);
+                            shrinkTextures(bear, 512);
+                        }
+                        if (tier !== 'high')
+                            trimShadowCasters(bear, tier === 'low' ? 260 : 160);
+                        // Click the bear: his shutter shades light up.
+                        interact.add(bear, () => ({
+                            label: 'The Graduation Bear',
+                            run: () => this.reward.toggleGlow(),
+                            instant: true,
+                        }));
                     },
-                    this.resources.items.gltfModel.dropoutBearModel?.scene ??
-                        null,
+                    this.resources.loaders.gltfLoader,
                 );
                 bus.on('recordsComplete', () =>
                     this.decor?.husky.hop(
@@ -113,6 +122,10 @@ export default class World {
             // Draw calls: merge each group's unnamed static pieces that share
             // a material (Utils/StaticBatch.ts). After everything that reads
             // the original pieces (Begu's floor plan, click targets) is built.
+            for (const name of ['Travel suitcase', 'Dune sofa']) {
+                const whole = this.scene.getObjectByName(name);
+                if (whole) mergeModel(whole, whole);
+            }
             this.batching = batchStatic(this.scene);
             const quality = this.application.quality;
             // The starting tier's materials, set once: a low tier trades the
@@ -127,8 +140,14 @@ export default class World {
                 );
             if (quality.tier === 'low') shrinkTextures(this.scene, 512);
             this.applyQuality(quality.settings, true);
-            // Every shader and texture, before the visitor walks in.
+            // Every shader and texture, before the visitor walks in, then
+            // the mirror's first snapshot with the same ones.
+            this.environment.lighting();
             this.application.renderer.warmUp();
+            this.environment.mirrorDue = 1;
+            this.environment.updateMirror();
+            // And another once the album covers have come in.
+            this.environment.mirrorDue = performance.now() + 3000;
             // const hb = new Hitboxes();
             // this.cursor = new Cursor();
         });
@@ -148,7 +167,12 @@ export default class World {
             trimShadowCasters(this.scene, settings.tier === 'low' ? 260 : 160);
         // Begu and the ball cast real shadows only where the shadow map is
         // redrawn as they move; otherwise Begu gets a soft contact shadow.
-        const dynamic = settings.dynamicShadows && settings.shadowMapSize > 0;
+        // Traced light (BakedLight.ts) already holds the room's shadows, so
+        // there the map is drawn for the furniture alone, and kept.
+        const dynamic =
+            settings.dynamicShadows &&
+            settings.shadowMapSize > 0 &&
+            !this.environment?.baked;
         for (const moving of [this.decor?.dog, this.decor?.football?.group])
             moving?.traverse((part) => {
                 if (
@@ -190,7 +214,7 @@ export default class World {
                 round(this.environment?.sleep ?? 0, 0.02),
                 round(this.computerSetup?.openness ?? 0, 0.02),
                 round(this.reward?.plaque?.scale.x ?? 0, 0.05),
-                this.reward?.bear ? 1 : 0,
+                round(this.reward?.bear?.scale.x ?? 0, 0.05),
             ].join(',');
         }
         const key = dynamic ? 'dynamic' : 'structural';
@@ -235,6 +259,9 @@ function simplifyMaterials(root: THREE.Object3D) {
             const copy = new THREE.MeshStandardMaterial();
             THREE.MeshStandardMaterial.prototype.copy.call(copy, material);
             copy.userData = { ...material.userData };
+            // `copy` leaves these behind; the rugs' traced light is in them.
+            copy.onBeforeCompile = material.onBeforeCompile;
+            copy.customProgramCacheKey = material.customProgramCacheKey;
             standard = copy;
             swapped.set(material, standard);
         }

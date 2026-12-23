@@ -79,7 +79,12 @@ test('every file the room loads exists, ships, and has a content hash', () => {
             `${source.path} has no content hash`,
         );
     }
-    assert.ok(table['room/blueprint.webp'], 'the loading screen image too');
+    for (const path of [
+        'room/blueprint.webp', // the loading screen
+        'room/blueprint-small.webp', // and on phones
+        'models/Bear/dropout-bear.glb', // Reward.ts, once he is earned
+    ])
+        assert.ok(table[path], `${path} ships with a content hash`);
     // The JPEG originals stay as sources: never shipped, never hashed.
     assert.ok(
         !Object.keys(table).some((path) => /albums\/\w+\.jpg$/.test(path)),
@@ -96,6 +101,22 @@ test('hashed requests are cached for a year; everything else revalidates', () =>
         rule.headers.find((h) => h.key === 'Cache-Control').value,
         /max-age=31536000, immutable/,
     );
+    // Fonts never change under their names; small sounds might, rarely. The
+    // playlist changes with the library, so it still revalidates.
+    const caching = (path) =>
+        headers
+            .filter((h) => !h.has && new RegExp(`^${h.source}$`).test(path))
+            .flatMap((h) => h.headers)
+            .filter((h) => h.key === 'Cache-Control')
+            .map((h) => h.value);
+    assert.deepEqual(caching('/fonts/manrope-latin-400-normal.woff2'), [
+        'public, max-age=31536000, immutable',
+    ]);
+    for (const path of ['atmosphere/office', 'startup/startup', 'cc/type'])
+        assert.deepEqual(caching(`/audio/${path}.mp3`), [
+            'public, max-age=604800',
+        ]);
+    assert.deepEqual(caching('/audio/playlist.json'), []);
     // The local server agrees (server/index.mjs).
     assert.match(read('server/index.mjs'), /searchParams\.has\('v'\)/);
 });
@@ -141,7 +162,8 @@ test('both pages send anonymous page views to Vercel Web Analytics', () => {
         const html = read(page);
         assert.doesNotMatch(
             html.replace(/<!--[\s\S]*?-->/g, ''),
-            /<script(?![^>]*\bsrc=)[^>]*>/,
+            // A JSON-LD block is data: never run, so the CSP allows it.
+            /<script(?![^>]*(\bsrc=|type="application\/ld\+json"))[^>]*>/,
             `${page}: no inline scripts (CSP)`,
         );
         assert.match(

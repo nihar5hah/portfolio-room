@@ -7,6 +7,9 @@ import UIEventBus from './UI/EventBus';
 import Time from './Utils/Time';
 import type { QualitySettings } from './Utils/Quality';
 
+/** Debug tools: dev builds and `DEBUG_TOOLS=1 npm run build` only (webpack). */
+declare const __DEBUG_TOOLS__: boolean | undefined;
+
 /**
  * The room's WebGL renderer and the CSS3D layer the Mac's screen lives on.
  * Performance-critical choices (see docs/PERFORMANCE.md):
@@ -61,6 +64,10 @@ export default class Renderer {
         this.instance.setPixelRatio(this.sizes.pixelRatio);
         this.instance.setClearColor(0x000000, 0.0);
 
+        // Reading a shader's log back stalls the driver: only when debugging.
+        this.instance.debug.checkShaderErrors =
+            typeof __DEBUG_TOOLS__ !== 'undefined' && !!__DEBUG_TOOLS__;
+
         // Style
         this.instance.domElement.style.position = 'absolute';
         this.instance.domElement.style.zIndex = '1px';
@@ -90,6 +97,11 @@ export default class Renderer {
             this.monitor = false;
             this.targetExposure = this.roomExposure;
         });
+        // The PS5 game hides the room completely, the TV view nearly so.
+        UIEventBus.on(
+            'roomCovered',
+            (how: 'full' | 'most' | false) => (this.covered = how),
+        );
         // The GPU dropped the context (memory pressure on phones): stop
         // drawing until it is back, then redraw the shadows.
         const canvas = this.instance.domElement;
@@ -100,6 +112,9 @@ export default class Renderer {
         canvas.addEventListener('webglcontextrestored', () => {
             this.lost = false;
             this.shadowFrames = 3;
+            const environment = this.application.world?.environment;
+            environment?.baked?.restore();
+            if (environment) environment.lightingKey = '';
         });
     }
 
@@ -162,6 +177,7 @@ export default class Renderer {
 
     monitor = false;
     lost = false;
+    covered: 'full' | 'most' | false = false;
     roomExposure = 0.85;
     targetExposure = 0.85;
     /** Frames that must redraw the shadow map (start-up, changes). */
@@ -187,7 +203,11 @@ export default class Renderer {
         const world = this.application.world;
         // The curtains, the gold record going up: on every tier.
         if (world?.shadowsChanged?.(false)) return true;
-        if (!settings.shadowInterval || this.frame % settings.shadowInterval)
+        if (
+            world?.environment?.baked ||
+            !settings.shadowInterval ||
+            this.frame % settings.shadowInterval
+        )
             return false;
         // Begu and the ball, on tiers where they cast real shadows.
         return !!world?.shadowsChanged?.(true);
@@ -195,7 +215,7 @@ export default class Renderer {
 
     update() {
         const frame = this.frame++;
-        if (this.lost) return;
+        if (this.lost || this.covered === 'full') return;
         const camera = this.application.camera;
         camera.instance.updateProjectionMatrix();
         this.instance.toneMappingExposure +=
@@ -208,7 +228,7 @@ export default class Renderer {
             !camera.targetKeyframe &&
             Math.abs(this.targetExposure - this.instance.toneMappingExposure) <
                 0.01;
-        if (!seated || frame % 4 === 0) {
+        if ((!seated && !this.covered) || frame % 4 === 0) {
             this.instance.shadowMap.needsUpdate = this.shadowTick();
             this.instance.render(this.scene, camera.instance);
         }

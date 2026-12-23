@@ -20,6 +20,7 @@ import { bakeDune, shadeCreases, splitDune, wovenFabric } from './DuneSofa';
 import { furnishLounge, rest, throwBlanket } from './Lounge';
 import { bangaloreHour, paintSky, skyState, SkyState } from './DayNight';
 import Weather from './Weather';
+import BakedLight, { type BakedTile } from './BakedLight';
 import type { QualitySettings } from '../Utils/Quality';
 import {
     backpack as makeBackpack,
@@ -41,6 +42,28 @@ type Practical =
     | 'deskLamp';
 /** The two lamps a visitor can switch by clicking them. */
 export type LampSwitch = 'floorLamp' | 'deskLamp';
+/** Lamps that light the shell: tile, switch, colour and full strength. */
+const SHELL_LAMPS = (
+    [
+        ['ceiling', 'ceiling', '#ffd2a0', 1.05],
+        ['floorLamp', 'floorLamp', '#ffab63', 2.6],
+        ['deskLamp', 'deskLamp', '#ffc88c', 1.2],
+        ['picture', 'picture', '#ffd9ac', 1.6],
+        ['cove', 'strip', '#ffa766', 1.3],
+        ['bedStrip', 'strip', '#ff5a5f', 1.2],
+        ['tv', 'tv', '#8fb4f5', 1.1],
+        ['neon', 'tv', '#ffcf7a', 1.5],
+    ] as [BakedTile, Practical, string, number][]
+).map(
+    ([tile, group, color, full]) =>
+        [
+            tile,
+            group,
+            new THREE.Color(color).convertSRGBToLinear(),
+            full,
+        ] as const,
+);
+const SUN_LOW = new THREE.Color('#ff9a52').convertSRGBToLinear();
 const mixColor = (a: string, b: string, t: number) =>
     new THREE.Color(a).lerp(new THREE.Color(b), THREE.MathUtils.clamp(t, 0, 1));
 
@@ -93,7 +116,10 @@ export function mirrorMaterial(
                 vec3 wall = mix(boxMin, boxMax, step(0.0, ray));
                 vec3 reach = (wall - vWorld) / ray;
                 vec3 hit = vWorld + ray * min(min(reach.x, reach.y), reach.z);
-                gl_FragColor = vec4(textureCube(envMap, hit - probe).rgb * tint, 1.0);
+                // The snapshot is stored as the screen shows it (\`updateMirror\`).
+                vec3 seen = textureCube(envMap, hit - probe).rgb;
+                seen = mix(seen / 12.92, pow((seen + 0.055) / 1.055, vec3(2.4)), step(0.04045, seen));
+                gl_FragColor = vec4(seen * tint, 1.0);
                 #include <tonemapping_fragment>
                 #include <encodings_fragment>
             }`,
@@ -101,6 +127,8 @@ export function mirrorMaterial(
 }
 
 export default class Environment {
+    /** The room's traced light; null where the lights run live. */
+    baked: BakedLight | null | undefined;
     /** Repaints the window view for a sky state. */
     paintSky: (sky: SkyState) => void = () => undefined;
     sky: SkyState;
@@ -256,7 +284,14 @@ export default class Environment {
             app.scene.add(chair);
         }
         this.weather = new Weather();
+        const renderer = app.renderer?.instance;
+        this.baked =
+            renderer &&
+            BakedLight.create(renderer, app.resources.items.texture.lightAtlas);
         app.scene.add(this.buildRoom());
+        // Traced daylight lifts the walls by itself; a less blue charcoal
+        // keeps them neutral in it.
+        if (this.baked) this.walls?.color.set('#2e3036');
         // Hemisphere fill is free per-fragment; it replaces the room-wide
         // "Ceiling fill" point light that cost a full light loop everywhere.
         // Colour and strength follow Bangalore's sky (see `lighting`).
@@ -301,6 +336,12 @@ export default class Environment {
         };
         /** Room units per metre. */
         const M = 3300;
+        // Surfaces that take their light from the traced map (BakedLight.ts).
+        const shell = (
+            mesh: THREE.Mesh,
+            surface: 'floor' | 'walls',
+            varnish = false,
+        ) => this.baked?.apply(mesh, surface, varnish);
         // Scanned plants and the ceiling fan (Poly Haven, CC0).
         const roomProps = app.resources.items.gltfModel.roomProps?.scene;
         const scanned = (names: string[], scale: number) => {
@@ -429,29 +470,47 @@ export default class Environment {
         const pitZ1 = PIT.z + PIT.length;
         const [holeX0, holeX1] = [pitX0 - NOSING, pitX1 + NOSING];
         const [holeZ0, holeZ1] = [pitZ0 - NOSING, pitZ1 + NOSING];
+        // A failed download leaves a 1×1 stand-in (Resources sourceFailed).
+        const loaded = app.resources.items.texture.floorboards;
+        const boards =
+            loaded && !(loaded as THREE.DataTexture).isDataTexture
+                ? loaded
+                : null;
+        const floor = new THREE.MeshStandardMaterial({
+            map: boards,
+            // The boards' own colour comes from the texture.
+            color: boards ? '#ffffff' : '#513b2c',
+            roughness: 0.55,
+        });
+        if (boards) {
+            boards.wrapS = boards.wrapT = THREE.RepeatWrapping;
+            boards.anisotropy = 8;
+        }
         const slab = (x0: number, x1: number, z0: number, z1: number) => {
             const piece = box(
                 x1 - x0,
                 100,
                 z1 - z0,
-                wood,
+                floor,
                 (x0 + x1) / 2,
                 FLOOR - 50,
                 (z0 + z1) / 2,
             );
             piece.name = 'Wood floor';
+            // One run of boards across all four pieces: 1.7 m to a repeat.
+            const { position, uv } = piece.geometry.attributes;
+            for (let i = 0; i < uv.count; i++)
+                uv.setXY(
+                    i,
+                    (position.getX(i) + piece.position.x) / (1.7 * M),
+                    (position.getZ(i) + piece.position.z) / (1.7 * M),
+                );
+            shell(piece, 'floor', true);
         };
         slab(-18000, holeX0, -11000, 22000);
         slab(holeX1, 18000, -11000, 22000);
         slab(holeX0, holeX1, -11000, holeZ0);
         slab(holeX0, holeX1, holeZ1, 22000);
-        const seam = (x: number, z0: number, z1: number) =>
-            box(7, 3, z1 - z0, black, x, FLOOR + 1, (z0 + z1) / 2);
-        for (let x = -18000; x <= 18000; x += 900)
-            if (x > holeX0 && x < holeX1) {
-                seam(x, -11000, holeZ0);
-                seam(x, holeZ1, 22000);
-            } else seam(x, -11000, 22000);
         const walnut = material('#6a4a33', 0.55);
         const pitWall = material('#3b2b21', 0.7);
         const carpet = material('#20252f', 1);
@@ -551,6 +610,7 @@ export default class Environment {
         back.position.set(0, FLOOR + 8000, BACK);
         back.receiveShadow = true;
         room.add(back);
+        shell(back, 'walls');
         for (const side of [-1, 1]) {
             const wall = new THREE.Mesh(
                 new THREE.PlaneGeometry(33000, 16000),
@@ -560,12 +620,14 @@ export default class Environment {
             wall.rotation.y = (-side * Math.PI) / 2;
             wall.receiveShadow = true;
             room.add(wall);
+            shell(wall, 'walls');
         }
         const front = back.clone();
         front.name = 'Front wall';
         front.position.z = 18500;
         front.rotation.y = Math.PI;
         room.add(front);
+        shell(front, 'walls');
         const CEILING = FLOOR + 13900;
         const ceiling = new THREE.Mesh(
             new THREE.PlaneGeometry(36000, 25000),
@@ -577,6 +639,7 @@ export default class Environment {
         ceiling.position.set(0, CEILING, 6000);
         ceiling.rotation.x = Math.PI / 2;
         room.add(ceiling);
+        shell(ceiling, 'walls');
         box(36000, 180, 80, black, 0, FLOOR + 90, BACK + 40);
         box(36000, 180, 80, black, 0, FLOOR + 90, 18460);
         for (const side of [-1, 1])
@@ -1560,8 +1623,11 @@ export default class Environment {
         const navyPile = pile.clone();
         navyPile.wrapS = navyPile.wrapT = THREE.RepeatWrapping;
         navyPile.repeat.set(6, 4);
+        const rugWeave = wovenFabric();
+        rugWeave.map.repeat.set(26, 17);
         deskRug.material = new THREE.MeshPhysicalMaterial({
-            color: '#28323d',
+            color: '#5a6d83',
+            map: rugWeave.map,
             roughness: 1,
             bumpMap: navyPile,
             bumpScale: 26,
@@ -1669,6 +1735,8 @@ export default class Environment {
         graduation.position.set(RUG_AT.x, FLOOR + 22, RUG_AT.z);
         graduation.receiveShadow = true;
         room.add(graduation);
+        shell(graduation, 'floor');
+        shell(deskRug, 'floor');
 
         const mirror = new THREE.Group();
         mirror.name = 'Standing full length mirror';
@@ -2504,7 +2572,7 @@ export default class Environment {
         // The charcoal walls barely answer to light, so by day they lighten
         // a little themselves: midday reads as day, not as the same dark
         // room with a bright window. Drawn curtains keep them dark.
-        if (this.walls) {
+        if (this.walls && !this.baked) {
             this.wallNight ??= this.walls.color.clone();
             this.wallDay ??= new THREE.Color('#353a45').convertSRGBToLinear();
             this.walls.color
@@ -2515,6 +2583,15 @@ export default class Environment {
             this.key.intensity = (0.42 + 1.35 * day) * (1 - 0.7 * asleep);
             this.key.color.copy(mixColor('#8fb0ff', '#fff3e0', day));
         }
+        this.lightShell(level, {
+            day,
+            golden,
+            moonlight,
+            westSun,
+            flash,
+            through,
+            dark,
+        });
         const renderer = app.renderer as
             | {
                   roomExposure: number;
@@ -2550,6 +2627,56 @@ export default class Environment {
                 }
             });
         }
+    }
+
+    /**
+     * The same evening for the floor, walls and ceiling, from traced light
+     * (BakedLight.ts): each lamp's tile at that lamp's level.
+     */
+    lightShell(
+        level: Record<Practical, number>,
+        now: {
+            day: number;
+            golden: number;
+            moonlight: number;
+            westSun: number;
+            flash: number;
+            through: number;
+            dark: number;
+        },
+    ) {
+        const baked = this.baked;
+        if (!baked) return;
+        const { day, golden, moonlight, westSun, flash, through, dark } = now;
+        for (const [tile, group, color, full] of SHELL_LAMPS)
+            baked.set(tile, color, full * level[group]);
+        const sky = mixColor('#5d77ad', '#d4e4fb', day)
+            .lerp(new THREE.Color('#ff9f6b'), golden * 0.6)
+            .convertSRGBToLinear();
+        const window =
+            (0.16 + 0.5 * moonlight + 3.4 * day + 1.1 * golden + 5 * flash) *
+            through;
+        baked.set('sky', sky, window);
+        // The sun's patch: high and pale after lunch, low and amber later.
+        const low =
+            1 - THREE.MathUtils.smoothstep(this.sky.sun.elevation, 14, 28);
+        baked.set('sunLow', SUN_LOW, 5.5 * westSun * low * through);
+        baked.set(
+            'sunMid',
+            mixColor('#a9bfe8', '#ffe6c4', day).convertSRGBToLinear(),
+            (4.6 * westSun * (1 - low) + 0.3 * moonlight * dark) * through,
+        );
+        baked.set(
+            'fill',
+            mixColor('#6a7390', '#e6ecf4', day).convertSRGBToLinear(),
+            (0.2 + 0.68 * day + 0.1 * golden) * (0.5 + 0.5 * through),
+        );
+        baked.uniforms.bakedWindow.value.copy(sky).multiplyScalar(window * 0.5);
+        baked.uniforms.bakedScreen.value
+            .set('#9fc0ea')
+            .multiplyScalar(0.55 * level.tv);
+        const renderer = new Application().renderer?.instance;
+        if (renderer) baked.render(renderer);
     }
 
     /**
@@ -2589,6 +2716,11 @@ export default class Environment {
                 generateMipmaps: false,
                 minFilter: THREE.LinearFilter,
             });
+            // three.js compiles every material again for a target whose
+            // colours are encoded unlike the screen's: 0.3 s on an M4,
+            // seconds on a phone. Encoded alike, the mirror shares them.
+            target.texture.encoding = renderer.outputEncoding;
+            (target as { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
             const camera = new THREE.CubeCamera(40, 80000, target);
             this.mirrorGroup.updateWorldMatrix(true, false);
             camera.position.copy(
@@ -2668,8 +2800,7 @@ export default class Environment {
         this.lighting();
         this.updateMirror();
         const now = this.now();
-        if (this.clock)
-            this.clock.set(bangaloreHour(now) + now.getMilliseconds() / 3.6e6);
+        if (this.clock) this.clock.set(bangaloreHour(now));
         if (this.dust)
             (this.dust.material as THREE.PointsMaterial).opacity =
                 0.32 * (this.switches?.floorLamp.level ?? 1);

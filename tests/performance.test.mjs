@@ -178,6 +178,70 @@ test('the governor lowers resolution first, then the tier, and recovers slowly',
     assert.deepEqual(run(16.7, 20), []);
 });
 
+test('a browser capped at 30 fps keeps its resolution; a slow GPU still gives some up', () => {
+    const { Governor, lowerTier, settingsFor } = load('Utils/Quality.ts');
+    /**
+     * A visit as Quality.ts runs it: `cost` is the GPU's time (ms) for a
+     * given pixel ratio, `cap` the shortest frame the browser allows.
+     */
+    const visit = (info, tier, cost) => {
+        let settings = settingsFor(tier, info);
+        const governor = new Governor(settings.maxPixelRatio, settings);
+        const run = (seconds, cap = 1000 / 60) => {
+            for (let t = 0; t < seconds * 1000; ) {
+                // Frames wait for the next screen refresh.
+                const ms =
+                    Math.ceil(cost(governor.pixelRatio) / cap - 1e-9) * cap;
+                t += ms;
+                if (governor.frame(ms)?.tier && settings.tier !== 'low') {
+                    settings = settingsFor(lowerTier(settings.tier), info);
+                    governor.retier(settings);
+                }
+            }
+            return [governor.pixelRatio, settings.tier];
+        };
+        return { run, governor };
+    };
+    const capped = 1000 / 30;
+    const retina = device({ devicePixelRatio: 2 });
+    const monitor = device({ devicePixelRatio: 1 });
+    const phone = device({ touch: true, screen: 390, devicePixelRatio: 3 });
+    for (const [info, tier] of [
+        [retina, 'high'],
+        [monitor, 'high'],
+        [phone, 'medium'],
+        [phone, 'low'],
+    ]) {
+        const start = settingsFor(tier, info).maxPixelRatio;
+        const quick = visit(info, tier, () => 5);
+        assert.deepEqual(quick.run(10, capped), [start, tier], 'soon back');
+        assert.deepEqual(quick.run(60, capped), [start, tier], 'and stays');
+        assert.deepEqual(quick.run(60), [start, tier], 'the cap ends');
+        // The cap ends halfway through the test: it climbs back up.
+        const cut = visit(info, tier, () => 5);
+        cut.run(4, capped);
+        assert.ok(cut.governor.pixelRatio < start, 'being tested');
+        assert.deepEqual(cut.run(120), [start, tier]);
+    }
+    // 30 ms of pixels at full resolution, shown every other refresh: the
+    // same 33.3 ms, but fewer pixels help.
+    const slow = visit(retina, 'high', (r) => 30 * (r / 2) ** 2);
+    const [ratio, tier] = slow.run(60);
+    assert.ok(ratio < 1.7 && tier === 'high', `${ratio} ${tier}`);
+    // Even a GPU with a large fixed cost is not mistaken for a cap.
+    const fixed = visit(retina, 'high', (r) => 8 + 22 * (r / 2) ** 2);
+    assert.ok(fixed.run(60)[0] < 1.7);
+    // A 1x screen has little to give: it goes to its floor, then a tier down.
+    const old = visit(monitor, 'high', (r) => 30 * r ** 2);
+    assert.notEqual(old.run(60)[1], 'high');
+    // Capped, and then too slow even for that: it steps down after all.
+    let work = 5;
+    const later = visit(retina, 'high', () => work);
+    later.run(20, capped);
+    work = 60;
+    assert.ok(later.run(20, capped)[0] < 2);
+});
+
 test('quality honours ?quality=, reports changes and never drops below low', () => {
     const { default: Quality } = load('Utils/Quality.ts');
     const strong = device({ cores: 16, memory: 32, gpu: 'NVIDIA GeForce' });

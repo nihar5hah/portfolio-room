@@ -3,39 +3,34 @@ import data from '../../data/content.json';
 export default function Experience() {
     return (
         <article>
-            <span className="page-eyebrow">Experience</span>
-            <h1>Learning by doing.</h1>
-            <p className="page-lead">
-                Real teams, real systems, and the details that make them work.
-            </p>
-            <div className="experience-list">
-                {data.experiences.map((e) => (
-                    <section className="experience-entry" key={e.id}>
-                        <div className="experience-date">
-                            <span>{e.period}</span>
-                            <small>{e.location}</small>
-                            {e.current && <b>Current role</b>}
-                        </div>
-                        <div>
-                            <h2>{e.company}</h2>
-                            <h3>{e.role}</h3>
-                            <p>{e.description}</p>
+            <h1>Experience</h1>
+            {data.experiences.map((e) => (
+                <section className="company" key={e.id}>
+                    <h2>
+                        {e.url ? (
+                            <a href={e.url} target="_blank" rel="noreferrer">
+                                {e.company}
+                            </a>
+                        ) : (
+                            e.company
+                        )}
+                    </h2>
+                    {e.description && <p>{e.description}</p>}
+                    {e.roles.map((r) => (
+                        <section className="role-entry" key={r.period}>
+                            <h3>{r.role}</h3>
+                            <p className="facts">
+                                {r.period} · {r.location}
+                            </p>
                             <ul>
-                                {e.achievements.map((a) => (
+                                {r.achievements.map((a) => (
                                     <li key={a}>{a}</li>
                                 ))}
                             </ul>
-                            <div className="tag-row">
-                                {e.technologies.map((t) => (
-                                    <span className="tech-tag" key={t}>
-                                        {t}
-                                    </span>
-                                ))}
-                            </div>
-                        </div>
-                    </section>
-                ))}
-            </div>
+                        </section>
+                    ))}
+                </section>
+            ))}
         </article>
     );
 }

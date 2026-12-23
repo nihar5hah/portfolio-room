@@ -28,12 +28,38 @@ only touches lights and materials when something changed:
 | Environment reflections                     | full                                | lower, so dark rooms don't gleam |
 | Walls and ceiling                           | lifted to `#353a45`                 | charcoal `#23262d`               |
 
-The charcoal walls barely answer to light, so daylight lightens them a little
+## Traced light on the floor, walls and rugs
+
+The table above lights the furniture. The room's shell (floor, walls, ceiling
+and both rugs, most of any view) takes its light from a map instead
+(`src/Application/World/BakedLight.ts`). Every lamp, the TV, the neon sign, the
+sky, a high and a low sun and an even fill were each path-traced alone in
+Blender, with soft shadows and bounces, onto a 1024×704 layout of the shell.
+The twelve grey pictures ship as one 110 KB file, `static/room/light-atlas.webp`.
+
+`Environment.lightShell` gives each its colour and strength from the same
+levels as the live lights, and the GPU adds them up into one half-float map,
+only when something changed. The shell's materials then read that map once per
+pixel instead of looping over up to twelve lights, so the lamp switches, Good
+Night, the time of day and lightning all still work. The boards also mirror
+the window and the TV faintly.
+
+- The shell receives no live shadows. The shadow map is drawn once for the
+  furniture, and Begu and the ball get soft contact shadows on every tier.
+- Without WebGL 2, 3072 px textures or the file itself, the shell falls back
+  to the live lights.
+- **Moved or added furniture keeps its old shadow until the light is traced
+  again:** `scripts/bake-light-export.js` lists the three steps (about 15
+  minutes at full quality).
+- The floor is Poly Haven's Wood Floor (CC0), tinted walnut.
+
+On the live-light fallback, the charcoal walls barely answer to light, so daylight lightens them a little
 itself (drawn curtains keep them dark): midday reads as day, not the night room
 with a bright window.
 
 The full-length mirror shows a snapshot of the room (`updateMirror`): a cube
-map taken just in front of the glass and drawn with box projection, so the
+map taken just in front of the glass, in the screen's own encoding so it needs
+no shaders of its own, and drawn with box projection, so the
 flag, clock and walls appear where they should. It is re-taken only when the
 lighting changes (half a second after a fade settles, and once per 0.02 of
 daylight), never per frame: six small renders a few times an evening. Begu and

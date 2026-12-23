@@ -34,6 +34,18 @@ button:disabled {
 body {
     font-family: var(--sys);
 }
+.visually-hidden,
+.room-shortcuts button:not(:focus-visible) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
 
 /* ── Loading: a blueprint of the room (LoadingScreen.tsx) ─────────── */
 .boot-screen {
@@ -226,6 +238,32 @@ body {
     }
 }
 /* ── Room overlay ─────────────────────────────────────────────── */
+:root {
+    --pill: rgba(28, 28, 32, 0.82);
+}
+/* Frosted glass only where it is cheap: the room behind it moves, so the
+   blur is redone every frame. Phones and the low tier get solid pills. */
+@media (min-width: 701px) and (hover: hover) {
+    html:not([data-quality='low']) {
+        --pill: rgba(28, 28, 32, 0.72);
+    }
+    html:not([data-quality='low'])
+        :is(
+            .room-controls button,
+            .room-shortcuts button:focus-visible,
+            .full-size-link,
+            #begu-label,
+            #laptop-label,
+            #object-label
+        ) {
+        backdrop-filter: blur(24px) saturate(1.6);
+        -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    }
+    html:not([data-quality='low']) .records-reward {
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+    }
+}
 .room-interface {
     position: fixed;
     inset: 0;
@@ -250,7 +288,17 @@ body {
     font: 600 17px var(--sys);
     letter-spacing: -0.3px;
     color: #f5f5f7;
+    /* Holds the name against a daylit wall; unseen on a dark one. */
+    text-shadow:
+        0 0 2px rgba(0, 0, 0, 0.6),
+        0 1px 8px rgba(0, 0, 0, 0.6);
 }
+.room-shortcuts {
+    position: absolute;
+    top: 60px;
+    left: 26px;
+}
+.room-shortcuts button:focus-visible,
 .room-controls button,
 .full-size-link,
 #begu-label,
@@ -262,9 +310,7 @@ body {
     padding: 8px 14px;
     border-radius: 999px;
     border: 1px solid rgba(255, 255, 255, 0.22);
-    background: rgba(28, 28, 32, 0.55);
-    backdrop-filter: blur(24px) saturate(1.6);
-    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    background: var(--pill);
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
     transition:
         background 0.15s,
@@ -275,28 +321,31 @@ body {
 .full-size-link:hover,
 #begu-label:hover,
 #laptop-label:hover {
-    background: rgba(60, 60, 66, 0.7);
+    background: rgba(60, 60, 66, 0.82);
     filter: none;
 }
 .room-controls button:active {
     transform: scale(0.97);
 }
-.room-caption p {
+/* Plain words over the room: the same quiet pill behind each. */
+.room-caption p,
+.records-found,
+.look-hint {
     margin: 0;
-    font: 13px var(--sys);
-    color: rgba(245, 245, 247, 0.6);
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(20, 22, 28, 0.72);
+    font: 12px var(--sys);
+    color: rgba(245, 245, 247, 0.85);
+}
+.room-caption p {
+    font-size: 13px;
 }
 .look-hint {
     position: absolute;
     left: 50%;
     bottom: calc(100% + 10px);
     transform: translateX(-50%);
-    margin: 0;
-    padding: 6px 12px;
-    border-radius: 999px;
-    background: rgba(20, 22, 28, 0.72);
-    font: 12px var(--sys);
-    color: rgba(245, 245, 247, 0.78);
     white-space: nowrap;
     pointer-events: none;
 }
@@ -306,11 +355,12 @@ body {
     pointer-events: auto;
 }
 .room-controls .enter-computer {
-    background: #0a84ff;
-    border-color: #0a84ff;
+    background: #0071e3;
+    border-color: #0071e3;
+    color: #fff;
 }
 .room-controls .enter-computer:hover {
-    background: #2b93ff;
+    background: #0066cc;
 }
 .room-controls button[aria-pressed='true']:not(.enter-computer) {
     background: rgba(255, 255, 255, 0.85);
@@ -358,7 +408,7 @@ body {
     }
 }
 #begu-label span {
-    color: rgba(245, 245, 247, 0.6);
+    color: rgba(245, 245, 247, 0.85);
     margin-left: 8px;
     font-weight: 400;
 }
@@ -482,15 +532,13 @@ body {
     z-index: 8;
     pointer-events: none;
     transform: translate(14px, 14px);
-    /* The same frosted pill as the room's buttons and labels. */
+    /* The same pill as the room's buttons and labels. */
     padding: 8px 14px;
     border-radius: 999px;
     font: 500 13px var(--sys);
     color: #f5f5f7;
-    background: rgba(28, 28, 32, 0.55);
+    background: var(--pill);
     border: 1px solid rgba(255, 255, 255, 0.22);
-    backdrop-filter: blur(24px) saturate(1.6);
-    -webkit-backdrop-filter: blur(24px) saturate(1.6);
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
     white-space: nowrap;
 }
@@ -500,8 +548,7 @@ body {
 .records-found {
     margin-left: auto;
     margin-right: 10px;
-    font: 500 12px var(--sys);
-    color: rgba(245, 245, 247, 0.75);
+    font-weight: 500;
 }
 
 /* Touch: dragging the room already looks around, so the toggle is redundant. */
@@ -720,8 +767,6 @@ body {
     );
     border: 1px solid rgba(217, 178, 90, 0.55);
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
     animation: good-night 0.8s ease both;
     pointer-events: none;
 }

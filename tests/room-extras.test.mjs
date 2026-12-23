@@ -19,6 +19,10 @@ const bus = {
         handlers[event]?.forEach((fn) => fn(data));
     },
 };
+/** Does the visitor ask for less motion? */
+const calm = { matches: false };
+globalThis.window = globalThis;
+globalThis.matchMedia = () => calm;
 const cache = new Map();
 function load(file) {
     if (cache.has(file)) return cache.get(file);
@@ -165,6 +169,169 @@ test('Bangalore weather drives rain, cloud and storms, and the room eases into i
     assert.equal(weather.level.rain, 0, 'and clears again');
 });
 
+test('lightning never flashes the room for visitors who asked for less motion', () => {
+    const { weatherOf, default: Weather } = load('Weather.ts');
+    const storm = (matches) => {
+        calm.matches = matches;
+        const weather = new Weather(false);
+        weather.set(weatherOf('Thunderstorm'));
+        const random = seeded(3);
+        let brightest = 0,
+            struck = 0;
+        for (let t = 0; t < 120; t += 1 / 30) {
+            struck += Number(weather.update(1 / 30, random));
+            brightest = Math.max(brightest, weather.flash);
+        }
+        assert.ok(struck > 0, 'thunder either way');
+        return brightest;
+    };
+    try {
+        assert.ok(storm(false) > 0.5);
+        assert.equal(storm(true), 0);
+    } finally {
+        calm.matches = false;
+    }
+});
+
+test('Bangalore time is plain arithmetic and agrees with the time zone database', () => {
+    const { bangaloreHour } = load('DayNight.ts');
+    const format = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+    });
+    const random = seeded(5);
+    const times = [
+        // Either side of midnight in Bangalore, and of midnight UTC.
+        ...[-1, 0, 1].map((ms) => Date.UTC(2026, 11, 22, 18, 30) + ms),
+        ...[-1, 0, 1].map((ms) => Date.UTC(2027, 0, 1) + ms),
+        ...Array.from({ length: 500 }, () =>
+            Math.floor(Date.UTC(2026, 0, 1) + random() * 3.2e10),
+        ),
+    ];
+    for (const time of times) {
+        const date = new Date(time);
+        const [h, m, s] = format.format(date).split(':').map(Number);
+        const expected = h + m / 60 + s / 3600 + date.getMilliseconds() / 3.6e6;
+        assert.ok(
+            Math.abs(bangaloreHour(date) - expected) < 1e-9,
+            date.toISOString(),
+        );
+    }
+});
+
+/** `shadeCreases` as first written, with a text key for every cell. */
+function creasesByName(geometry, radius, strength) {
+    const position = geometry.getAttribute('position');
+    const normal = geometry.getAttribute('normal');
+    const buckets = new Map();
+    const cell = (v) => Math.floor(v / radius);
+    const p = new THREE.Vector3(),
+        q = new THREE.Vector3(),
+        n = new THREE.Vector3(),
+        mean = new THREE.Vector3();
+    for (let i = 0; i < position.count; i++) {
+        p.fromBufferAttribute(position, i);
+        const key = `${cell(p.x)},${cell(p.y)},${cell(p.z)}`;
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(i);
+    }
+    const colors = new Float32Array(position.count * 3);
+    for (let i = 0; i < position.count; i++) {
+        p.fromBufferAttribute(position, i);
+        n.fromBufferAttribute(normal, i).normalize();
+        mean.set(0, 0, 0);
+        let weight = 0;
+        for (let dx = -1; dx <= 1; dx++)
+            for (let dy = -1; dy <= 1; dy++)
+                for (let dz = -1; dz <= 1; dz++)
+                    for (const j of buckets.get(
+                        `${cell(p.x) + dx},${cell(p.y) + dy},${cell(p.z) + dz}`,
+                    ) ?? []) {
+                        q.fromBufferAttribute(position, j);
+                        const d = q.distanceTo(p);
+                        if (d > radius || j === i) continue;
+                        const w = 1 - d / radius;
+                        mean.addScaledVector(q, w);
+                        weight += w;
+                    }
+        let shade = 1;
+        if (weight > 0) {
+            const cavity = mean.divideScalar(weight).sub(p).dot(n) / radius;
+            shade = 1 - strength * THREE.MathUtils.smoothstep(cavity, 0, 0.35);
+        }
+        colors.fill(shade, i * 3, i * 3 + 3);
+    }
+    return colors;
+}
+
+test('crease shading is exactly what it was, and the weave is worked out once', async () => {
+    const { shadeCreases, bakeDune, wovenFabric } = load('DuneSofa.ts');
+    // The shipped sofa, and a crumpled sheet straddling the origin.
+    const sofa = bakeDune((await geometryOnly('Dune/dune-sofa.glb')).scene);
+    sofa.computeBoundingBox();
+    const span = sofa.boundingBox.getSize(new THREE.Vector3());
+    const sheet = new THREE.PlaneGeometry(4000, 3000, 60, 45);
+    const at = sheet.getAttribute('position');
+    for (let i = 0; i < at.count; i++)
+        at.setZ(i, 120 * Math.sin(at.getX(i) / 90) * Math.cos(at.getY(i) / 70));
+    sheet.computeVertexNormals();
+    for (const [name, geometry, radius] of [
+        ['sofa', sofa, Math.max(span.x, span.y, span.z) / 45],
+        ['sheet', sheet, 160],
+    ]) {
+        const before = creasesByName(geometry, radius, 0.5);
+        shadeCreases(geometry, radius, 0.5);
+        const after = geometry.getAttribute('color').array;
+        assert.deepEqual(after, before, name);
+        assert.ok(
+            after.some((v) => v < 0.9) && after.some((v) => v === 1),
+            `${name} has creases and flats`,
+        );
+    }
+    const [a, b] = [wovenFabric(), wovenFabric()];
+    for (const key of ['map', 'normalMap']) {
+        assert.notEqual(a[key], b[key], 'each caller sets its own repeat');
+        assert.equal(a[key].image.data, b[key].image.data, 'the same pixels');
+    }
+    assert.notEqual(a.map.image.data, a.normalMap.image.data);
+});
+
+test('the match board looks often only when something may change, and says the score', () => {
+    const { pollDelay, default: MatchBoard } = load('MatchBoard.ts');
+    const now = Date.parse('2026-12-23T12:00:00Z');
+    const kickoff = (minutes) => new Date(now + minutes * 60_000).toISOString();
+    const delay = (match) =>
+        pollDelay({ stale: false, kickoff: kickoff(0), ...match }, now) / 1000;
+    assert.equal(delay({ state: 'in' }), 20);
+    assert.equal(delay({ state: 'pre', kickoff: kickoff(9) }), 20);
+    assert.equal(delay({ state: 'pre', kickoff: kickoff(-5) }), 20, 'late');
+    assert.equal(delay({ state: 'pre', kickoff: kickoff(11) }), 300);
+    assert.equal(delay({ state: 'pre', kickoff: kickoff(14_000) }), 300);
+    assert.equal(delay({ state: 'post' }), 300);
+    assert.equal(delay({ state: 'post', stale: true }), 20, 'a failed look');
+    assert.equal(pollDelay(undefined, now), 20_000, 'no answer yet');
+
+    const board = Object.create(MatchBoard.prototype);
+    board.error = '';
+    assert.equal(board.describe(), 'Finding the Barcelona match…');
+    const team = (name, score) => ({ name, score });
+    board.data = {
+        state: 'in',
+        clock: "37'",
+        competition: 'LALIGA',
+        kickoff: kickoff(-37),
+        teams: [team('Levante', 0), team('Barcelona', 2)],
+    };
+    assert.equal(board.describe(), 'Live: Levante 0, Barcelona 2. LALIGA.');
+    Object.assign(board.data, { state: 'post', clock: 'FT' });
+    assert.equal(board.describe(), 'FT: Levante 0, Barcelona 2. LALIGA.');
+    board.data.state = 'pre';
+    assert.match(board.describe(), /^Up next: Levante v Barcelona, LALIGA, /);
+});
+
 test('the football rolls to its kick target, bounces off furniture and rolls when carried', async () => {
     const NavGrid = load('NavGrid.ts').default;
     const { default: Football, BALL_RADIUS } = load('Football.ts');
@@ -294,17 +461,37 @@ test('finding every record puts up a gold record and the Graduation Bear', async
 
     const room = new THREE.Group();
     const shown = [];
+    // The bear's model is fetched only when he is needed; `arrive` and
+    // `fail` answer the request.
+    const requests = [];
+    const loader = {
+        load: (url, arrive, _progress, fail) =>
+            requests.push({ url, arrive: () => arrive(gltf), fail }),
+    };
     const reward = new RecordsReward(
         room,
         3,
         11,
-        (p, b) => shown.push(p, b),
-        gltf.scene,
+        (p, b) => shown.push([p?.name, b?.name]),
+        loader,
     );
     assert.equal(room.children.length, 0, 'nothing until they are all found');
     bus.dispatch('recordsFound', { found: 10, total: 11 });
     assert.equal(room.children.length, 0);
+    assert.equal(requests.length, 0, 'no download until then either');
     bus.dispatch('recordsFound', { found: 11, total: 11 });
+    assert.deepEqual(
+        room.children.map((c) => c.name),
+        ['Gold record'],
+        'the record goes up at once',
+    );
+    for (let i = 0; i < 60; i++) reward.update(1 / 60, false);
+    assert.equal(reward.plaque.scale.x, 1, 'without waiting for him');
+    assert.deepEqual(
+        requests.map((r) => r.url),
+        ['models/Bear/dropout-bear.glb'],
+    );
+    requests[0].arrive();
     assert.deepEqual(
         room.children.map((c) => c.name),
         ['Gold record', 'Graduation Bear'],
@@ -313,8 +500,15 @@ test('finding every record puts up a gold record and the Graduation Bear', async
         events.some(([e]) => e === 'recordsComplete'),
         'the room says so',
     );
-    assert.equal(shown.length, 2, 'both become clickable');
-    assert.ok(reward.plaque.scale.x < 0.01, 'it animates in');
+    assert.deepEqual(
+        shown,
+        [
+            ['Gold record', undefined],
+            [undefined, 'Graduation Bear'],
+        ],
+        'each becomes clickable, once',
+    );
+    assert.ok(reward.bear.scale.x < 0.01, 'he pops in when he arrives');
     for (let i = 0; i < 60; i++) reward.update(1 / 60, false);
     assert.equal(reward.plaque.scale.x, 1);
     assert.equal(reward.bear.scale.x, 1);
@@ -352,9 +546,17 @@ test('finding every record puts up a gold record and the Graduation Bear', async
     assert.equal(shades.material.emissiveIntensity, 0, 'and go out');
     assert.equal(reward.glow.halo.visible, false);
     // A returning visitor with all eleven already found: there straight away.
-    const again = new RecordsReward(new THREE.Group(), 11, 11, () => {});
+    const again = new RecordsReward(
+        new THREE.Group(),
+        11,
+        11,
+        () => {},
+        loader,
+    );
     assert.equal(again.plaque.scale.x, 1);
+    requests[1].fail();
     assert.equal(again.bear, null, 'no model, no bear (never a stand-in)');
+    assert.equal(again.room.children.length, 1, 'just the gold record');
     bus.dispatch('recordsFound', { found: 11, total: 11 });
     assert.equal(
         events.filter(([e]) => e === 'recordsComplete').length,

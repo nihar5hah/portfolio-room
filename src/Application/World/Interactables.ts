@@ -79,10 +79,7 @@ export default class Interactables {
             else if (name === 'Bed and walnut headboard')
                 this.add(object, () => ({
                     label: this.asleep ? 'Wake up' : 'Good night',
-                    run: () => {
-                        this.asleep = !this.asleep;
-                        bus.dispatch('goodNight', this.asleep);
-                    },
+                    run: () => this.toggleSleep(),
                 }));
             else if (
                 name === 'Match night game console' ||
@@ -253,6 +250,12 @@ export default class Interactables {
             label.hidden = true;
             hit.run();
         });
+    }
+
+    /** Good Night, or waking the room: the bed, or its keyboard button. */
+    toggleSleep() {
+        this.asleep = !this.asleep;
+        bus.dispatch('goodNight', this.asleep);
     }
 
     add(object: THREE.Object3D, action: (o: THREE.Object3D) => Action) {

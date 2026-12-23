@@ -222,6 +222,18 @@ test('room objects open their apps; hidden records count once and persist', () =
     );
     assert.deepEqual(events.at(-1), ['recordsFound', { found: 1, total: 11 }]);
 
+    // Saved progress that is damaged, or not a list, counts as none.
+    for (const saved of ['{bad', '{"a":1}', 'null', '7']) {
+        storage[exports.FOUND_KEY] = saved;
+        assert.equal(new exports.default(room).found.size, 0, saved);
+    }
+
+    // Good Night from the keyboard and from the bed share one state.
+    interact.toggleSleep();
+    assert.deepEqual(events.at(-1), ['goodNight', true]);
+    interact.toggleSleep();
+    assert.deepEqual(events.at(-1), ['goodNight', false]);
+
     // Strict privacy settings make storage throw; the hunt still works.
     globalThis.localStorage = {
         getItem() {

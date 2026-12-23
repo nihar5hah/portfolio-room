@@ -1,5 +1,6 @@
 import bus from '../UI/EventBus';
 import audioLibrary from '../../../config/audio-library.json';
+import { savesData } from '../Utils/Quality';
 import { setVolume, showVolumeDebug } from './Volume';
 
 /** Background level for the album player. */
@@ -97,7 +98,8 @@ export default class AlbumAudio {
         bus.on('loadingScreenDone', () => {
             this.entered = true;
             // Enter is the visitor's gesture; don't attempt playback behind the lock screen.
-            bus.dispatch('muteToggle', false);
+            // With data saver on, sound waits until they ask for it.
+            if (!savesData()) bus.dispatch('muteToggle', false);
         });
         void this.load();
     }

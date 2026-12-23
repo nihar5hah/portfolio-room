@@ -2,15 +2,22 @@ import React, {
     Suspense,
     memo,
     useEffect,
+    useLayoutEffect,
     useMemo,
     useRef,
     useState,
 } from 'react';
-import { HashRouter, Routes, Route, useLocation } from 'react-router-dom';
+import {
+    HashRouter,
+    Routes,
+    Route,
+    useLocation,
+    useNavigationType,
+} from 'react-router-dom';
 import Home from '../showcase/Home';
 import About from '../showcase/About';
 import Experience from '../showcase/Experience';
-import Projects, { names } from '../showcase/Projects';
+import Projects from '../showcase/Projects';
 import data from '../../data/content.json';
 import notes from '../../data/notes.json';
 import Contact from '../showcase/Contact';
@@ -66,10 +73,25 @@ const preloadNotes = (event: React.SyntheticEvent) => {
 // re-renders the frame for its active look) leaves the page alone.
 const Pages = memo(function Pages() {
     const { pathname } = useLocation();
+    const navigation = useNavigationType();
     const page = useRef<HTMLElement>(null);
-    useEffect(() => {
-        page.current?.scrollTo(0, 0);
-    }, [pathname]);
+    const scrolled = useRef<Record<string, number>>({});
+    const previous = useRef('');
+    // Before paint, and before the browser reports the new page's own scroll.
+    useLayoutEffect(() => {
+        const from = previous.current;
+        previous.current = pathname;
+        // Coming back to a list (its back link, or the browser's Back) returns
+        // to the place it was left; every other page opens at the top.
+        const back =
+            /^\/(projects|notes)$/.test(pathname) &&
+            (navigation === 'POP' || from.startsWith(pathname + '/'));
+        page.current?.scrollTo(0, back ? (scrolled.current[pathname] ?? 0) : 0);
+        // The link that was clicked is gone: continue from the new page, which
+        // also announces it. Not on opening, and never from the room's focus.
+        if (from && (window.parent === window || document.hasFocus()))
+            page.current?.focus({ preventScroll: true });
+    }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
     return (
         <div
             className="site-page portfolio-shell"
@@ -77,7 +99,16 @@ const Pages = memo(function Pages() {
             onFocus={preloadNotes}
         >
             <VerticalNavbar />
-            <main className="portfolio-page" ref={page} id="portfolio-content">
+            <main
+                className="portfolio-page"
+                ref={page}
+                id="portfolio-content"
+                tabIndex={-1}
+                aria-label={describe(pathname)[0]}
+                onScroll={(event) => {
+                    scrolled.current[pathname] = event.currentTarget.scrollTop;
+                }}
+            >
                 <Routes>
                     <Route path="/" element={<Home />} />
                     <Route path="/about" element={<About />} />
@@ -104,7 +135,7 @@ function describe(pathname: string): [string, string] {
             return ['Projects', count(data.projects.length, 'project')];
         const p = data.projects[index];
         return [
-            names[p.id] || p.title,
+            p.name,
             `${index + 1} of ${count(data.projects.length, 'project')}`,
         ];
     }
@@ -118,15 +149,22 @@ function describe(pathname: string): [string, string] {
     }
     if (section === 'about') return ['About', 'Bengaluru, India'];
     if (section === 'experience')
-        return ['Experience', count(data.experiences.length, 'role')];
+        return [
+            'Experience',
+            count(data.experiences.flatMap((e) => e.roles).length, 'role'),
+        ];
     if (section === 'contact') return ['Contact', data.siteConfig.email];
     return ['Nihar Shah', count(data.projects.length, 'project')];
 }
 function Explorer(props: WindowAppProps) {
     const [title, status] = describe(useLocation().pathname);
+    useEffect(() => {
+        const { name } = data.siteConfig;
+        document.title = title === name ? name : `${title} — ${name}`;
+    }, [title]);
     return (
         <Window
-            {...GEOMETRY.showcase()}
+            geometry={GEOMETRY.showcase}
             windowTitle={title}
             windowBarIcon="windowExplorerIcon"
             closeWindow={props.onClose}

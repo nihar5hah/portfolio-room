@@ -137,10 +137,15 @@ test('Look Around keeps every orbit and zoom inside the walls, floor and ceiling
         },
     ).outputText;
     const exports = {};
+    const busHandlers = {};
     new Function('require', 'exports', compiled)((name) => {
         if (name === 'three') return THREE;
         if (name.includes('OrbitControls')) return { OrbitControls };
         if (name.endsWith('/Layout')) return layout;
+        if (name.endsWith('/EventBus'))
+            return {
+                default: { on: (event, fn) => (busHandlers[event] = fn) },
+            };
         if (name.startsWith('.')) return { default: class {} };
         return require(name);
     }, exports);
@@ -247,7 +252,133 @@ test('Look Around keeps every orbit and zoom inside the walls, floor and ceiling
         camera.instance.position.distanceTo(camera.orbitControls.target) < 5400,
         'and comes in close to them',
     );
+    // Arrow keys walk around, except behind the TV or the PS5.
+    let onKey;
+    camera.orbitControls.listenToKeyEvents({
+        addEventListener: (_type, fn) => (onKey = fn),
+        removeEventListener() {},
+    });
+    camera.setFreeCamListeners();
+    dom.clientWidth = dom.clientHeight = 900;
+    const walked = () => {
+        camera.orbitControls.target.set(0, 1250, 0);
+        camera.instance.position.set(4000, 4000, 9000);
+        camera.update();
+        const before = camera.orbitControls.target.clone();
+        onKey({ code: 'ArrowRight', preventDefault() {} });
+        for (let frame = 0; frame < 3; frame++) camera.update();
+        return camera.orbitControls.target.distanceTo(before) > 10;
+    };
+    assert.ok(walked());
+    for (let frame = 0; frame < 400; frame++) camera.update(); // glide to rest
+    for (const covered of ['full', 'most']) {
+        busHandlers.roomCovered(covered);
+        assert.ok(!walked(), `${covered}: the room stays put`);
+    }
+    busHandlers.roomCovered(false);
+    assert.ok(walked(), 'and they work again after');
     camera.orbitControls.dispose();
+});
+
+test('surfaceAt finds exactly what a full three.js raycast finds', () => {
+    const { surfaceAt } = world('Lounge.ts');
+    const material = (side) => new THREE.MeshBasicMaterial({ side });
+    const support = new THREE.Group();
+    const tilted = new THREE.Mesh(
+        new THREE.BoxGeometry(900, 300, 700),
+        material(THREE.FrontSide),
+    );
+    tilted.position.set(-300, 500, 200);
+    tilted.rotation.set(0.4, 0.7, 0.25);
+    // Mirrored (negative scale) one-sided slope: culling must follow the
+    // mesh's own winding.
+    const mirrored = new THREE.Mesh(
+        new THREE.PlaneGeometry(1200, 1000, 6, 5),
+        material(THREE.FrontSide),
+    );
+    mirrored.rotation.x = -Math.PI / 2.4;
+    mirrored.scale.set(-1, 1, 1);
+    mirrored.position.set(500, 250, -300);
+    const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(350, 16, 12),
+        material(THREE.BackSide),
+    );
+    dome.position.set(-700, 200, -600);
+    // One material per face group, alternating sides.
+    const cube = new THREE.Mesh(
+        new THREE.BoxGeometry(500, 500, 500),
+        [0, 1, 2, 3, 4, 5].map((i) =>
+            material(
+                [THREE.FrontSide, THREE.DoubleSide, THREE.BackSide][i % 3],
+            ),
+        ),
+    );
+    cube.position.set(600, 300, 600);
+    cube.rotation.set(0.9, 0.3, 0.5);
+    const nested = new THREE.Group();
+    nested.position.set(0, 100, -900);
+    nested.rotation.y = 0.6;
+    nested.add(
+        new THREE.Mesh(
+            new THREE.PlaneGeometry(800, 400).rotateX(-1.2),
+            material(THREE.DoubleSide),
+        ),
+    );
+    // Things a raycast skips or handles its own way.
+    const optOut = new THREE.Mesh(
+        new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2),
+        material(THREE.DoubleSide),
+    );
+    optOut.position.y = 2000;
+    optOut.raycast = () => {};
+    const elsewhere = optOut.clone();
+    elsewhere.raycast = THREE.Mesh.prototype.raycast;
+    elsewhere.layers.set(1);
+    const instanced = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(300, 900, 300),
+        material(THREE.FrontSide),
+        2,
+    );
+    instanced.setMatrixAt(0, new THREE.Matrix4().makeTranslation(-900, 0, 900));
+    instanced.setMatrixAt(1, new THREE.Matrix4().makeTranslation(900, 0, -900));
+    support.add(
+        tilted,
+        mirrored,
+        dome,
+        cube,
+        nested,
+        optOut,
+        elsewhere,
+        instanced,
+    );
+
+    const ray = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, -1, 0);
+    let seed = 7;
+    const random = () =>
+        ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2600 - 1300;
+    const compare = () => {
+        support.updateMatrixWorld(true);
+        let hits = 0;
+        for (let i = 0; i < 1500; i++) {
+            const x = random(),
+                z = random();
+            ray.set(new THREE.Vector3(x, 4000, z), down);
+            const hit = ray.intersectObjects([support], true)[0];
+            if (hit) hits++;
+            assert.equal(
+                surfaceAt([support], x, z, 0, 4000),
+                hit ? Math.max(hit.point.y, 0) : 0,
+                `height at (${x}, ${z})`,
+            );
+        }
+        assert.ok(hits > 400, 'most rays land on something');
+    };
+    compare();
+    // Moving a mesh must not reuse its old triangle positions.
+    tilted.position.x += 250;
+    cube.rotation.y += 0.8;
+    compare();
 });
 
 test('room furnishings align, stand on the floor and leave clear routes', async () => {
@@ -1209,6 +1340,22 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         lit.some((v) => v > 1),
         'lamps and ceiling light are on at 9 pm',
     );
+    // The floor and walls get the same evening from traced light.
+    const traced = {};
+    environment.baked = {
+        set: (tile, _color, strength) => (traced[tile] = strength),
+        render: () => undefined,
+        uniforms: {
+            bakedWindow: { value: new THREE.Color() },
+            bakedScreen: { value: new THREE.Color() },
+        },
+    };
+    const TRACED_LAMPS =
+        'ceiling floorLamp deskLamp picture cove bedStrip tv neon'.split(' ');
+    environment.lightingKey = '';
+    environment.update();
+    for (const tile of TRACED_LAMPS) assert.ok(traced[tile] > 0.2, tile);
+    assert.equal(traced.sunLow + traced.sunMid < 0.4, true, 'no sun at 9 pm');
     const visible = [];
     room.traverse((o) => o.isLight && visible.push(o.visible));
     busHandlers.goodNight.forEach((fn) => fn(true));
@@ -1229,6 +1376,7 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         environment.moon.intensity < 0.3,
         'curtains shut out most of the moon',
     );
+    for (const tile of TRACED_LAMPS) assert.ok(traced[tile] < 0.01, tile);
     const curtain = environment.curtains[0].mesh;
     assert.ok(Math.abs(curtain.position.x) < 1800, 'curtains are drawn');
     const stillVisible = [];
@@ -1254,6 +1402,11 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         environment.moon.intensity > 2,
         'afternoon sun through the window',
     );
+    assert.ok(traced.sunMid > 2 && traced.ceiling < 0.05, 'and on the floor');
+    environment.now = () => ist(17, 15);
+    environment.sky = undefined;
+    environment.update();
+    assert.ok(traced.sunLow > traced.sunMid, 'low and long before sunset');
     Date.now = now;
     for (const name of [
         'Walnut record player',

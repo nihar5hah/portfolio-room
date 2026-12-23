@@ -4,6 +4,80 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
+test('opened from the keyboard, the Mac takes the focus once it is usable, and only then', () => {
+    const exports = {};
+    const compiled = require('typescript').transpileModule(
+        fs.readFileSync(
+            new URL(
+                '../src/Application/World/MonitorScreen.ts',
+                import.meta.url,
+            ),
+            'utf8',
+        ),
+        {
+            compilerOptions: {
+                module: require('typescript').ModuleKind.CommonJS,
+            },
+        },
+    ).outputText;
+    new Function('require', 'exports', compiled)(
+        (name) =>
+            name === './Computer'
+                ? { LAPTOP_SCREEN: { width: 1, height: 1 } }
+                : { default: class {} },
+        exports,
+    );
+    const screen = Object.create(exports.default.prototype);
+    const part = { copy() {} };
+    const place = { position: part, quaternion: part, scale: part };
+    const computer = {
+        openness: 0,
+        screenAnchor: { matrixWorld: { decompose() {} } },
+    };
+    let inert = true,
+        focused = 0;
+    Object.assign(screen, {
+        application: { world: { computerSetup: computer } },
+        camera: { targetKeyframe: 'monitor' },
+        loaded: true,
+        screenState: -1,
+        cutout: { ...place },
+        object: {
+            ...place,
+            element: { style: {}, toggleAttribute: (_, on) => (inert = on) },
+        },
+        iframe: {
+            focus: () => {
+                assert.equal(inert, false, 'an inert screen takes no focus');
+                focused++;
+            },
+        },
+    });
+    const settle = () => [1, 2, 3].forEach(() => screen.update());
+    // Opened with the mouse: the focus is left alone.
+    computer.openness = 1;
+    settle();
+    assert.equal(focused, 0);
+    computer.openness = 0;
+    settle();
+    screen.focusWhenUsable = true;
+    computer.openness = 0.5;
+    settle();
+    assert.equal(focused, 0, 'the lid is still opening');
+    computer.openness = 1;
+    settle();
+    assert.equal(focused, 1);
+    // Asked again with the lid already up, but heading there only later
+    // (Begu greets first): it waits for the camera.
+    screen.camera = { currentKeyframe: 'desk' };
+    screen.focusWhenUsable = true;
+    settle();
+    assert.equal(focused, 1);
+    screen.camera = { currentKeyframe: 'desk', targetKeyframe: 'monitor' };
+    settle();
+    assert.equal(focused, 2, 'once');
+});
+
 test('screen hover focuses and unfocuses the camera, deferring exit until a drag finishes', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const listeners = new Map();

@@ -1,55 +1,62 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import data from '../../data/content.json';
 export default function About() {
     return (
         <article>
-            <span className="page-eyebrow">About</span>
-            <h1>A builder at heart.</h1>
+            <h1>About</h1>
             <p className="page-lead">
-                I’m Nihar Shah, an applied AI systems builder from Ahmedabad,
-                now in Bengaluru for my internship at Confido Health.
+                I’m Nihar, from Ahmedabad and now in Bengaluru, where I’m a
+                Product Engineer Intern at Confido Health.
             </p>
-            <div className="about-intro">
-                <div>
-                    <h2>Curiosity, then code.</h2>
-                    <p>
-                        I work at the intersection of AI, product, and
-                        engineering. My projects span autonomous agents,
-                        retrieval and evaluation systems, computer vision, and
-                        voice ordering for restaurants.
-                    </p>
-                    <p>
-                        At Confido Health, I’m a Product Engineer Intern
-                        building agentic AI for healthcare operations. Alongside
-                        that work, I’m studying Computer Science at CHARUSAT and
-                        building tools of my own.
-                    </p>
-                </div>
-            </div>
-            <h2 className="section-heading">The toolbox</h2>
+            <p>
+                At work I’m on agentic AI for healthcare operations, mostly on
+                how those agents are evaluated. I’m also in my final year of
+                Computer Science at CHARUSAT.
+            </p>
+            <h2>How I build</h2>
+            <p>
+                Most of my own projects are built with AI coding agents. I set
+                the goal and the rules, send weak work back, and often have a
+                second model try to break it before it ships. A lot of what I
+                make is about checking AI instead of trusting it:{' '}
+                <Link to="/projects/patchcage">PatchCage</Link> runs every check
+                itself, <Link to="/projects/loopmedic">LoopMedic</Link> reads
+                the record before it retries, and in{' '}
+                <Link to="/projects/t3-swap">T3 Swap</Link> the job that reads
+                strangers’ text can’t change anything.
+            </p>
+            <h2>Outside work</h2>
+            <p>
+                FC Barcelona and Messi, a lot of Kanye West and Travis Scott,
+                and concerts, which I film on my phone and cut in DaVinci
+                Resolve. Begu, the husky in the room, is my real dog.
+            </p>
+            <h2>Skills</h2>
             <div className="skills-grid">
                 {data.skillCategories.map((c) => (
                     <section key={c.id}>
                         <h3>{c.title}</h3>
-                        <p>{c.skills.map((s) => s.name).join(' · ')}</p>
+                        <p>{c.skills.join(', ')}</p>
                     </section>
                 ))}
             </div>
-            <h2 className="section-heading">Learning, continuously.</h2>
+            <h2>Education</h2>
             {data.education.map((e) => (
-                <section className="education-row" key={e.school}>
-                    <span className="file-meta">{e.period}</span>
-                    <div>
-                        <h3>{e.degree}</h3>
-                        <p>{e.school}</p>
-                    </div>
+                <section key={e.school}>
+                    <h3>{e.degree}</h3>
+                    <p>{e.school}</p>
+                    <p className="facts">
+                        {[e.period, e.location].filter(Boolean).join(' · ')}
+                    </p>
                 </section>
             ))}
-            <div className="certifications">
+            <h2>Certifications</h2>
+            <ul>
                 {data.certifications.map((c) => (
-                    <span key={c}>{c}</span>
+                    <li key={c}>{c}</li>
                 ))}
-            </div>
+            </ul>
         </article>
     );
 }

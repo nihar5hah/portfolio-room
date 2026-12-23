@@ -1,18 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Application from '../../Application';
 import eventBus from '../EventBus';
-import assetUrl from '../../Utils/assetUrl';
+import { blueprintUrl, handheld } from '../blueprint';
 
 /** Debug tools: dev builds and `DEBUG_TOOLS=1 npm run build` only (webpack). */
 declare const __DEBUG_TOOLS__: boolean | undefined;
 
 /** Linework rendered from the room's opening camera; see render-blueprint.js. */
 export const PLATE_ASPECT = 2.4;
-
-export const handheld = () =>
-    window.innerWidth < 768 ||
-    (matchMedia('(pointer: coarse)').matches &&
-        !matchMedia('(hover: hover)').matches);
 
 /** Match the live camera's vertical/landscape and horizontal/portrait lens. */
 export function visibleSpan(width: number, height: number) {
@@ -44,6 +39,8 @@ export default function LoadingScreen() {
     const started = useRef(false);
     const exitTimer = useRef<ReturnType<typeof setTimeout>>();
     const [mobile, setMobile] = useState(handheld);
+    // Settled once: a resized window must not fetch the other drawing.
+    const [blueprint] = useState(blueprintUrl);
     const [span, setSpan] = useState(() =>
         visibleSpan(innerWidth, innerHeight),
     );
@@ -146,7 +143,7 @@ export default function LoadingScreen() {
             >
                 <img
                     className="bp-lines"
-                    src={assetUrl('/room/blueprint.webp')}
+                    src={blueprint}
                     alt=""
                     decoding="async"
                 />

@@ -111,3 +111,46 @@ test('closing, minimising and the dock toggle', () => {
     assert.equal(w.toggle(forward, 'missing'), forward);
     assert.equal(w.highestZIndex({}), 0);
 });
+
+test('a window returns to its intended place when the browser grows', (t) => {
+    const ts = require('typescript');
+    const geometry = {};
+    new Function(
+        'exports',
+        ts.transpileModule(
+            fs.readFileSync(
+                new URL(
+                    '../desktop/src/components/applications/geometry.ts',
+                    import.meta.url,
+                ),
+                'utf8',
+            ),
+            { compilerOptions: { module: ts.ModuleKind.CommonJS } },
+        ).outputText,
+    )(geometry);
+    t.after(() => {
+        delete globalThis.innerWidth;
+        delete globalThis.innerHeight;
+    });
+    const at = (width, height, chosen) => {
+        globalThis.innerWidth = width;
+        globalThis.innerHeight = height;
+        const box = geometry.fitWindow({
+            ...geometry.default.showcase(),
+            ...chosen,
+        });
+        assert.ok(box.left >= 0 && box.left + box.width <= width, 'on screen');
+        assert.ok(box.top >= 32 && box.top + box.height <= height, 'on screen');
+        return box;
+    };
+    assert.equal(at(600, 800).width, 520, 'squeezed, still readable');
+    assert.equal(at(1280, 800).width, 1160, 'and back');
+    assert.deepEqual(
+        at(1280, 800),
+        geometry.default.showcase(),
+        'a window nobody moved sits exactly where it opens',
+    );
+    const chosen = { left: 500, top: 200, width: 640, height: 400 };
+    assert.equal(at(700, 600, chosen).left, 54, 'a moved window is kept whole');
+    assert.deepEqual(at(1440, 900, chosen), chosen, 'and goes back too');
+});

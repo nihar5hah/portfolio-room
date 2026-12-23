@@ -54,4 +54,20 @@ const GEOMETRY = {
         ),
 };
 
+/** The nearest place to `wanted` that this viewport can show whole. */
+export function fitWindow(wanted: WindowGeometry): WindowGeometry {
+    const width = Math.min(
+        Math.max(wanted.width, 520),
+        Math.max(300, innerWidth - 24),
+    );
+    const height = Math.min(wanted.height, Math.max(220, innerHeight - 130));
+    return {
+        width,
+        height,
+        left: Math.max(6, Math.min(wanted.left, innerWidth - width - 6)),
+        // Never under the menu bar, where the title bar couldn't be reached.
+        top: Math.max(32, Math.min(wanted.top, innerHeight - height - 44)),
+    };
+}
+
 export default GEOMETRY;

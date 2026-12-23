@@ -31,6 +31,7 @@ function loadAlbumModule(bus, math = Math, origin = audioLibrary.origin) {
         (name) => {
             if (name === '../UI/EventBus') return { default: bus };
             if (name === './Volume') return volume;
+            if (name === '../Utils/Quality') return { savesData: () => false };
             assert.equal(name, '../../../config/audio-library.json');
             return { default: { origin } };
         },

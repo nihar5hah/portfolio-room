@@ -8,7 +8,7 @@ export async function checkResumeWindow(tab, inLaptop = false) {
         : tab.playwright;
     const launcher = desktop
         .getByRole('contentinfo', { name: 'Applications' })
-        .getByRole('button', { name: 'Résumé', exact: true });
+        .getByRole('button', { name: /^Résumé(, open)?$/ });
     const sidebar = desktop
         .getByRole('navigation', { name: 'Portfolio' })
         .getByRole('button', { name: 'Résumé', exact: true });

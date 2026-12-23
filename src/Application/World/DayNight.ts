@@ -8,7 +8,7 @@
  * it trails the sun by `phase × 360°` of hour angle and sits on the equator,
  * which puts moonrise and moonset within the right hour or so.
  */
-export const BANGALORE = { lat: 12.9716, lon: 77.5946, zone: 'Asia/Kolkata' };
+export const BANGALORE = { lat: 12.9716, lon: 77.5946 };
 
 const rad = Math.PI / 180;
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -17,18 +17,13 @@ export const smoothstep = (x: number, a: number, b: number) => {
     return t * t * (3 - 2 * t);
 };
 
-/** Hours since midnight in Bangalore (e.g. 21.5 for 9:30 pm IST). */
+/**
+ * Hours since midnight in Bangalore, to the millisecond (e.g. 21.5 for
+ * 9:30 pm IST). Plain arithmetic: India is UTC+5:30 all year, and the wall
+ * clock asks every frame, where a date formatter costs ~27 µs a call.
+ */
 export function bangaloreHour(date: Date) {
-    const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: BANGALORE.zone,
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hourCycle: 'h23',
-    }).formatToParts(date);
-    const get = (type: string) =>
-        Number(parts.find((p) => p.type === type)?.value ?? 0);
-    return get('hour') + get('minute') / 60 + get('second') / 3600;
+    return ((date.getTime() + 5.5 * 3.6e6) % 864e5) / 3.6e6;
 }
 
 /** Days since J2000.0. */
