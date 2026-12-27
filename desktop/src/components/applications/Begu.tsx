@@ -3,7 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import Window from '../os/Window';
 import GEOMETRY from './geometry';
 import avatar from '../../assets/begu-avatar.jpg';
-import { safeBeguLink } from './beguLinks';
+import { linked, safeBeguLink } from './beguLinks';
 type Message = { role: 'user' | 'assistant'; content: string };
 
 /**
@@ -168,7 +168,7 @@ function Begu(props: WindowAppProps) {
                                             skipHtml
                                             components={MARKDOWN}
                                         >
-                                            {m.content}
+                                            {linked(m.content)}
                                         </ReactMarkdown>
                                     ) : (
                                         m.content

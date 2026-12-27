@@ -14,7 +14,7 @@ new Function(
         { compilerOptions: { module: ts.ModuleKind.CommonJS } },
     ).outputText,
 )(exports);
-const { safeBeguLink } = exports;
+const { linked, safeBeguLink } = exports;
 
 test("Begu's replies link only to Nihar's own pages", () => {
     for (const ok of [
@@ -46,6 +46,26 @@ test("Begu's replies link only to Nihar's own pages", () => {
         undefined,
     ])
         assert.equal(safeBeguLink(bad), null, String(bad));
+});
+
+test('addresses Begu writes out plainly become links, and only the allowed ones', () => {
+    const mail = '[niharshah0405@gmail.com](mailto:niharshah0405@gmail.com)';
+    for (const [said, shown] of [
+        ['Write to niharshah0405@gmail.com.', `Write to ${mail}.`],
+        [
+            'T3 Swap: https://t3swap.vercel.app (code: https://github.com/nihar5hah/t3swap)',
+            'T3 Swap: [https://t3swap.vercel.app](https://t3swap.vercel.app) (code: [https://github.com/nihar5hah/t3swap](https://github.com/nihar5hah/t3swap))',
+        ],
+        [
+            'at linkedin.com/in/niharshah0405, or niharshah.me/resume.pdf',
+            'at [linkedin.com/in/niharshah0405](https://linkedin.com/in/niharshah0405), or [niharshah.me/resume.pdf](https://niharshah.me/resume.pdf)',
+        ],
+        // Already a link, or not his: as it was.
+        ['[Code](https://github.com/nihar5hah)', null],
+        ['See https://evil.example/x and me@evil.example', null],
+        ['github.com/someone-else', null],
+    ])
+        assert.equal(linked(said), shown ?? said);
 });
 
 test("Begu may link every project's own pages", () => {

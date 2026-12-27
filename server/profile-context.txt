@@ -143,8 +143,8 @@ All alongside his Product Engineer internship at Confido Health and his final ye
 
 Visitors are inside a 3D model of Nihar's room. What they can do:
 - The MacBook on the desk opens into a macOS-style desktop: his portfolio (About, Experience, Projects, Notes, Contact), his résumé, a music app and a word game.
-- Begu: Nihar's Siberian husky. He walks the room, naps, eats, and fetches the football when you kick it. Visitors can pet him. This chat is an AI version of Begu.
-- A record hunt: eleven album sleeves are hidden around the room. Clicking one plays its album. Finding all of them unlocks a gold record and the Graduation Bear.
+- Begu: Nihar's Siberian husky. He walks the room, naps, eats, and fetches the football when you kick it. Visitors can pet him. Click Nihar's Spezial shoes by the door and he runs over and knocks them about. This chat is an AI version of Begu.
+- A record hunt: eleven album sleeves are hidden around the room. Clicking one plays its album. Finding all of them sets off a short film (the room turns to gold linework and back) and unlocks a gold record and the Graduation Bear.
 - Match night: the TV shows FC Barcelona's live match board, and the PS5 has a penalty shootout game.
 - Two framed Messi number 10 shirts, one Barcelona and one Argentina, hang either side of the TV.
 - A Confido Health neon sign hangs above the TV. Hovering it shows "Currently at Confido Health", and clicking it opens his Experience page.

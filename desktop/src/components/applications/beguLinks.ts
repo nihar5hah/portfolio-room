@@ -47,3 +47,19 @@ export function safeBeguLink(href: string | undefined | null) {
         ? url.href
         : null;
 }
+
+const PLAIN =
+    /\[[^\]]*\]\([^)]*\)|<[^>]*>|`[^`]*`|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:https?:\/\/|(?:www\.)?(?:niharshah\.me|github\.com|linkedin\.com)\/)[^\s<>()[\]*]+|\bwww\.niharshah\.me\b/g;
+
+/** Addresses he writes out plainly become links too, if they may be. */
+export const linked = (text: string) =>
+    text.replace(PLAIN, (found) => {
+        if (/^[[<`]/.test(found)) return found;
+        const [, plain, rest] = found.match(/^(.*?)([.,;:!?'"’”]*)$/)!;
+        const href = /^https?:/.test(plain)
+            ? plain
+            : plain.includes('@')
+              ? `mailto:${plain}`
+              : `https://${plain}`;
+        return safeBeguLink(href) ? `[${plain}](${href})${rest}` : found;
+    });
