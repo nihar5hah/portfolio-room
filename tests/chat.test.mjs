@@ -19,15 +19,10 @@ test('Begu validates input, keeps context server-side and returns a provider ans
         fetchImpl: async (url, options) => {
             request = { url, options };
             return Response.json({
-                candidates: [
+                content: [
                     {
-                        content: {
-                            parts: [
-                                {
-                                    text: 'Nihar built KalExam, a learning platform.',
-                                },
-                            ],
-                        },
+                        type: 'text',
+                        text: 'Nihar built KalExam, a learning platform.',
                     },
                 ],
             });
@@ -85,15 +80,10 @@ test('Begu validates input, keeps context server-side and returns a provider ans
         assert.match(answer.reply, /KalExam/);
         assert.doesNotMatch(JSON.stringify(answer), /test-only-key/);
         const sent = JSON.parse(request.options.body);
-        assert.match(
-            sent.systemInstruction.parts[0].text,
-            /Master Knowledge Base for Begu/,
-        );
-        assert.equal(sent.contents[0].parts[0].text, 'What is KalExam?');
-        assert.equal(
-            request.options.headers['x-goog-api-key'],
-            'test-only-key',
-        );
+        assert.match(sent.system[0].text, /Master Knowledge Base for Begu/);
+        assert.equal(sent.messages[0].content, 'What is KalExam?');
+        assert.equal(request.options.headers['x-api-key'], 'test-only-key');
+        assert.equal(sent.model, 'claude-haiku-5-5');
     } finally {
         await new Promise((resolve) => server.close(resolve));
     }
@@ -160,11 +150,11 @@ test('a long conversation drops its oldest messages instead of failing', async (
     const server = createPortfolioServer({
         apiKey: 'test-only-key',
         fetchImpl: async (_url, options) => {
-            const { contents } = JSON.parse(options.body);
-            sent = contents.map((c) => c.parts[0].text);
-            roles = contents.map((c) => c.role);
+            const { messages } = JSON.parse(options.body);
+            sent = messages.map((m) => m.content);
+            roles = messages.map((m) => m.role);
             return Response.json({
-                candidates: [{ content: { parts: [{ text: 'Woof.' }] } }],
+                content: [{ type: 'text', text: 'Woof.' }],
             });
         },
     });
@@ -209,8 +199,13 @@ test("an unusable reply from the model is the model's failure (502), not the vis
     for (const reply of [
         () => new Response('<html>Bad gateway</html>'),
         () => new Response('null'),
-        () => Response.json({ candidates: [{ content: { parts: 'x' } }] }),
-        () => Response.json({ candidates: [] }),
+        () => Response.json({ content: 'x' }),
+        () => Response.json({ content: [] }),
+        () =>
+            Response.json({
+                stop_reason: 'refusal',
+                content: [{ type: 'text', text: 'Half an ans' }],
+            }),
     ]) {
         const server = createPortfolioServer({
             apiKey: 'test-only-key',
@@ -235,23 +230,20 @@ test("an unusable reply from the model is the model's failure (502), not the vis
     }
 });
 
-test('a failing model (error status or timeout) falls back once instead of failing the visitor', async () => {
+test('a busy model (error status or timeout) is asked once more; a refused key is not', async () => {
     for (const fail of [
         () => new Response('{}', { status: 503 }),
         () => {
             throw new DOMException('timed out', 'TimeoutError');
         },
     ]) {
-        const tried = [];
+        let tried = 0;
         const server = createPortfolioServer({
             apiKey: 'test-only-key',
-            fetchImpl: async (url) => {
-                tried.push(url.split('/models/')[1].split(':')[0]);
-                if (tried.length === 1) return fail();
+            fetchImpl: async () => {
+                if (++tried === 1) return fail();
                 return Response.json({
-                    candidates: [
-                        { content: { parts: [{ text: 'Hi from Begu.' }] } },
-                    ],
+                    content: [{ type: 'text', text: 'Hi from Begu.' }],
                 });
             },
         });
@@ -273,14 +265,27 @@ test('a failing model (error status or timeout) falls back once instead of faili
             );
             assert.equal(response.status, 200);
             assert.equal((await response.json()).reply, 'Hi from Begu.');
-            assert.deepEqual(tried, [
-                'gemini-3.5-flash-lite',
-                'gemini-2.5-flash',
-            ]);
+            assert.equal(tried, 2);
         } finally {
             server.close();
         }
     }
+    let asked = 0;
+    const server = createPortfolioServer({
+        apiKey: 'test-only-key',
+        fetchImpl: async () => (asked++, new Response('{}', { status: 401 })),
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const refused = await fetch(base + '/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: base },
+        body: JSON.stringify({ messages: [{ role: 'user', content: 'Hi' }] }),
+    });
+    assert.equal(refused.status, 502);
+    assert.equal(asked, 1);
+    server.close();
 });
 
 test('chat accepts its own host and configured origins (Vercel forwarding to Render), nothing else', () => {
@@ -352,7 +357,7 @@ test('with a proxy secret, /api answers only Vercel; limits hold against rotatin
         fetchImpl: async () => {
             calls++;
             return Response.json({
-                candidates: [{ content: { parts: [{ text: 'Woof.' }] } }],
+                content: [{ type: 'text', text: 'Woof.' }],
             });
         },
     });
@@ -373,7 +378,7 @@ test('with a proxy secret, /api answers only Vercel; limits hold against rotatin
         });
     try {
         // Straight to Render, however convincing the headers: refused,
-        // before any Gemini call.
+        // before any call to Claude.
         for (const headers of [
             {},
             { [PROXY_HEADER]: 'guess' },
@@ -430,7 +435,7 @@ test('with a proxy secret, /api answers only Vercel; limits hold against rotatin
 });
 
 test("Begu's knowledge keeps the public rules about Confido Health", () => {
-    // What Gemini is sent: the profile with the site's projects filled in.
+    // What Claude is sent: the profile with the site's projects filled in.
     const text = knowledge;
     const { projects } = JSON.parse(
         readFileSync(

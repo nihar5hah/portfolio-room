@@ -22,7 +22,7 @@ services:
           - key: ALLOWED_ORIGINS
             value: https://niharshah.me,https://www.niharshah.me
           # Set in the Render dashboard; never committed.
-          - key: GEMINI_API_KEY
+          - key: ANTHROPIC_API_KEY
             sync: false
           # Shared with Vercel's ROOM_PROXY_SECRET (vercel.json adds it to
           # every forwarded /api request); with it set, /api refuses anything

@@ -146,6 +146,7 @@ Visitors are inside a 3D model of Nihar's room. What they can do:
 - Begu: Nihar's Siberian husky. He walks the room, naps, eats, and fetches the football when you kick it. Visitors can pet him. This chat is an AI version of Begu.
 - A record hunt: eleven album sleeves are hidden around the room. Clicking one plays its album. Finding all of them unlocks a gold record and the Graduation Bear.
 - Match night: the TV shows FC Barcelona's live match board, and the PS5 has a penalty shootout game.
+- Two framed Messi number 10 shirts, one Barcelona and one Argentina, hang either side of the TV.
 - A Confido Health neon sign hangs above the TV. Hovering it shows "Currently at Confido Health", and clicking it opens his Experience page.
 - The lighting follows the time in Bengaluru (the afternoon sun falls through the window onto the floor, and turns amber before sunset), and the window shows live Bengaluru weather, with rain and thunder.
 - The bookshelf opens his Notes, for example "Building This Room".

@@ -9,7 +9,7 @@ A portfolio you walk into. It's a 3D model of my room in the browser, with a Mac
 - **A blueprint first.** While the room loads, a plotter draws it as a technical drawing: linework rendered from the real scene, from the exact camera the room opens at (`scripts/render-blueprint.js`). When everything has arrived, the live room fades in precisely under the lines. No cards or object labels: just a loading indicator, an entry button, a 2D portfolio link, and a quiet reminder that the room is best experienced on a laptop or desktop.
 
 - **The Mac.** Sit down at the desk and the lid opens into a macOS-style desktop: portfolio, projects, notes, résumé, a music app and a word game.
-- **Begu.** My Siberian husky walks the room, naps, eats, and fetches the football when you kick it. Click him to pet him, or open his chat to ask about my work (Gemini, grounded in my profile).
+- **Begu.** My Siberian husky walks the room, naps, eats, and fetches the football when you kick it. Click him to pet him, or open his chat to ask about my work (Claude Haiku 5.5, grounded in my profile).
 - **A record hunt.** Eleven album sleeves are hidden around the room; clicking one plays its album. Find them all and the room dissolves into gold linework and back (`World/Finale.ts`), leaving a gold record and the Graduation Bear, whose shutter shades light up when you click him.
 - **Match night.** The TV shows FC Barcelona's live match board from ESPN data, and the PS5 has a penalty shootout.
 - **Bangalore outside.** The lighting follows Bangalore time, with path-traced light on everything in the room ([docs/LIGHTING.md](docs/LIGHTING.md)), the window shows live weather with rain and thunder, and a wall clock keeps time. Try `?time=21:00`.
@@ -37,7 +37,7 @@ Details and before/after numbers are in [docs/PERFORMANCE.md](docs/PERFORMANCE.m
 - **Room:** Three.js (r137), TypeScript, CSS3D for the Mac's screen, webpack.
 - **Furniture:** modelled in Blender by scripts (`scripts/assets`), with scanned wood, cloth and leather. The light of every lamp is path-traced on its own and blended live, so each still has a switch.
 - **Desktop:** React 17 with lazy-loaded apps, running in an iframe on the laptop screen and full-screen at `/desktop/` on phones.
-- **Server:** a small Node server (`server/index.mjs`) for static files with precompressed and immutable caching, plus `/api/chat` (Gemini), `/api/weather` and `/api/barcelona`.
+- **Server:** a small Node server (`server/index.mjs`) for static files with precompressed and immutable caching, plus `/api/chat` (Claude Haiku 5.5), `/api/weather` and `/api/barcelona`.
 - **Security:** Vercel adds a shared secret header (`ROOM_PROXY_SECRET`, from the project's environment) to every `/api` request it forwards; with `PROXY_SECRET` set on Render, `/api` refuses anything that didn't come through the site. Chat is limited per visitor (Vercel's `X-Vercel-Proxied-For`, never the forgeable first `X-Forwarded-For` entry) and site-wide per hour. `vercel.json` sends a strict Content-Security-Policy (no inline scripts), same-origin framing only (the laptop embeds `/desktop/`) and HSTS. The public résumé carries no phone number or authoring metadata.
 - **Tests:** `node:test`, covering room layout, Begu's pathing, audio, serving, the quality system and the desktop.
 
@@ -52,10 +52,10 @@ npm run build && npm run preview   # production build: http://127.0.0.1:5181
 
 For editing, keep `npm run preview` running and start `npm run dev` in another terminal. The dev site at http://127.0.0.1:5180 hot-reloads and proxies `/api` to the server on 5181.
 
-Begu's chat needs a Gemini API key. Put it in `.env.local` (git-ignored, read only by the server, never sent to the browser):
+Begu's chat needs an Anthropic API key. Put it in `.env.local` (git-ignored, read only by the server, never sent to the browser):
 
 ```bash
-GEMINI_API_KEY=your-key
+ANTHROPIC_API_KEY=your-key
 ```
 
 Without a key, everything else works and Begu says he's offline. A static host alone can serve the site but not Begu, the weather or the match board: run this Node server, or provide the same `/api` routes on the same origin.
