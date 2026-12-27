@@ -55,10 +55,10 @@
             "role": "Solo",
             "featured": true,
             "summary": "Upload your syllabus and notes the night before an exam and get a study plan for the hours you have left.",
-            "result": "Live, and rebuilt from end to end in December 2026.",
+            "result": "Started in February 2026, and live.",
             "problem": "Making a plan takes several slow AI steps. A refresh, a retry or a second open tab could create the same plan twice, or wipe the progress already made.",
             "work": "Each job takes a time-limited lock in the database and saves its finished plan under its own ID in one step, so a repeat finds the existing plan and leaves progress alone. Answers list the parts of your files they came from, and questions start on a fast model that hands over to a stronger one when it needs to.",
-            "outcome": "Two saves at the same moment now produce one plan. The first pass of the rebuild also removed more code than it added.",
+            "outcome": "Two saves at the same moment now produce one plan.",
             "highlights": [
                 "Reads PDF, Word and PowerPoint files, plus YouTube links",
                 "A sample plan, lesson and quiz to try before signing up",
