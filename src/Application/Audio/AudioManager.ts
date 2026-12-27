@@ -24,6 +24,7 @@ const EFFECTS = {
     keyboardKeydown: [1, 2, 3, 4, 5, 6].map((n) => `keyboard/key_${n}.mp3`),
     ccType: ['cc/type.mp3'],
     thunder: ['atmosphere/thunder.mp3'],
+    finale: ['atmosphere/finale.mp3'],
 };
 type Effect = keyof typeof EFFECTS;
 /** The Mac's own clicks and keys. */
@@ -134,6 +135,11 @@ export default class AudioManager {
         for (const el of ready) el.preload = 'auto';
     }
 
+    /** Fetch this one: it is about to be heard. */
+    expect(name: Effect) {
+        for (const el of this.templates[name]) el.preload = 'auto';
+    }
+
     startAmbience() {
         if (!this.entered || this.muted) return;
         this.applyMix();
@@ -206,9 +212,13 @@ export default class AudioManager {
     }
 
     /** One-shot effect; excess overlapping input is dropped, not queued. */
-    play(name: Effect, volume: number, cents = 0) {
-        if (!this.entered || this.muted) return;
-        if (this.playing.size >= MAX_EFFECTS) return;
+    play(
+        name: Effect,
+        volume: number,
+        cents = 0,
+    ): HTMLAudioElement | undefined {
+        if (!this.entered || this.muted) return undefined;
+        if (this.playing.size >= MAX_EFFECTS) return undefined;
         const variants = this.templates[name];
         const template = variants[Math.floor(Math.random() * variants.length)];
         // Clones share the template's already-fetched media resource.
@@ -225,6 +235,7 @@ export default class AudioManager {
         el.onended = release;
         el.onerror = release;
         void el.play().catch(release);
+        return el;
     }
 
     release(el: HTMLAudioElement) {

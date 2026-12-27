@@ -486,6 +486,8 @@ export default class Renderer {
                 camera.instance,
             );
             this.instance.render(this.scene, camera.instance);
+            const finale = this.application.world?.finale;
+            if (finale?.playing) finale.draw(this.instance, camera.instance);
             this.scene.autoUpdate = true;
         }
         // The CSS3D screen only shows while the lid is open. It is rendered

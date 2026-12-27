@@ -100,8 +100,8 @@ export default class Signs {
     }
 
     update() {
-        const { camera, renderer, time, scene } = this.app;
-        const on = this.on && !renderer.covered;
+        const { camera, renderer, time, scene, world } = this.app;
+        const on = this.on && !renderer.covered && !world.finale?.playing;
         this.root.hidden = !on;
         if (!on) return;
         const point = new THREE.Vector3();

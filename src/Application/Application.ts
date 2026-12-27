@@ -84,6 +84,30 @@ export default class Application {
             urlParams.has('debug')
         ) {
             (window as any).__app = this;
+            // `?debug&gold`: the first tap in the room finds every record
+            // (browsers want a tap before there is sound). Not saved.
+            if (urlParams.has('gold')) {
+                const find = (short: number) => {
+                    const hunt = this.world.interactables;
+                    const albums = [...hunt.sleeveAlbums];
+                    for (const album of albums.slice(short))
+                        hunt.found.add(album);
+                    hunt.publish();
+                };
+                UIEventBus.on('loadingScreenDone', () =>
+                    setTimeout(() => {
+                        find(1);
+                        const tap = (event: MouseEvent) => {
+                            if ((event.target as Element).closest('button, a'))
+                                return;
+                            window.removeEventListener('click', tap);
+                            UIEventBus.dispatch('muteToggle', false);
+                            find(0);
+                        };
+                        window.addEventListener('click', tap);
+                    }, 1500),
+                );
+            }
             // Debug-only: loaded on demand, never in a visitor's bundle.
             void import(/* webpackChunkName: "debug" */ 'stats.js').then(
                 ({ default: Stats }) => {
@@ -173,6 +197,7 @@ export default class Application {
             this.renderer.ready &&
             !this.renderer.lost &&
             !this.renderer.covered &&
+            !this.world.finale?.playing &&
             !this.renderer.monitor
         )
             this.quality.frame(this.time.delta);

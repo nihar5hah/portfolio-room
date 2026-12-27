@@ -374,6 +374,8 @@ function spezial(model: THREE.Object3D | undefined, left: boolean) {
     });
     if (!source) return undefined;
     const mesh = new THREE.Mesh(source.geometry, source.material);
+    // Dark suede in the darkest corner: a little help to be seen.
+    (source.material as THREE.MeshStandardMaterial).color.setScalar(1.25);
     mesh.castShadow = mesh.receiveShadow = true;
     const shoe = new THREE.Group();
     shoe.add(mesh);
@@ -541,15 +543,15 @@ export function furnishLounge({
     onBag.position.set(best.x, floor + 2 * M, best.z);
     onBag.rotation.set(best.tilt, yaw + 0.3, 0.1, 'YXZ');
     settle(onBag, top, 0.01 * M);
-    // Night Indigo Spezials, stepped out of in front of the bench: side by
-    // side, near enough.
+    // Night Indigo Spezials, stepped out of before the bench: toes (+X) to
+    // the room, side by side. Begu knocks them about (Decor.ts).
     for (const [side, z, yaw] of [
-        ['right', 15300, -Math.PI / 2 - 0.05],
-        ['left', 15750, -Math.PI / 2 + 0.22],
+        ['right', 15280, Math.PI + 0.07],
+        ['left', 15740, Math.PI - 0.13],
     ] as const) {
         const shoe = spezial(shoes, side === 'left');
         if (!shoe) continue;
-        place(shoe, `Kicked-off Spezial (${side})`, 16300, z, yaw);
+        place(shoe, `Kicked-off Spezial (${side})`, 16060, z, yaw);
         rest(shoe, [], floor, 0, false, true);
     }
     return lounge;

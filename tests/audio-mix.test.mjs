@@ -289,12 +289,25 @@ test('Enter fetches only what can be heard; the rest waits for the Mac or a stor
         r.bus.dispatch('loadingScreenDone');
         manager.update(20000);
         assert.equal(dry.preload, 'auto');
-        assert.deepEqual(waiting(), [...mac, 'startup', 'thunder', 'wet']);
+        assert.deepEqual(waiting(), [
+            'ccType',
+            'finale',
+            ...mac.slice(1),
+            'startup',
+            'thunder',
+            'wet',
+        ]);
         assert.equal(wet.plays, 0);
         r.bus.dispatch('weather', { rain: 1, storm: true });
-        assert.deepEqual(waiting(), [...mac, 'startup', 'wet']);
+        assert.deepEqual(waiting(), [
+            'ccType',
+            'finale',
+            ...mac.slice(1),
+            'startup',
+            'wet',
+        ]);
         r.bus.dispatch('enterMonitor');
-        assert.deepEqual(waiting(), ['startup']);
+        assert.deepEqual(waiting(), ['finale', 'startup']);
         assert.equal(wet.plays, 0, 'still too far away to hear it');
 
         // The muffled loop takes a second to arrive: it must join the dry

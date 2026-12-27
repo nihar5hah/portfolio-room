@@ -9,6 +9,12 @@ import Football, { BALL_RADIUS } from './Football';
 /** Face of the back wall (the flag wall), room units. */
 const BACK_WALL = -6500;
 
+/** How far, and how much round, each shoe goes when Begu gets at it. */
+const SHOES = [
+    ['right', -260, -560, 1.05],
+    ['left', 60, 560, -0.95],
+] as const;
+
 /** How far paws sink into a rug: shadows under them have to clear this. */
 const PILE = 20;
 
@@ -43,6 +49,21 @@ export default class Decor {
         this.nav = this.floorPlan();
         this.husky.nav = this.nav;
         this.husky.spots = this.spots();
+        this.husky.onShoe = (which) => this.knock(which);
+        this.shoes = SHOES.flatMap(([side, x, z, turn]) => {
+            const thing = this.app.scene.getObjectByName(
+                `Kicked-off Spezial (${side})`,
+            );
+            if (!thing) return [];
+            const neat = [
+                thing.position.x,
+                thing.position.z,
+                thing.rotation.y,
+            ] as const;
+            const tossed = [neat[0] + x, neat[1] + z, neat[2] + turn] as const;
+            const floor = thing.position.y;
+            return [{ thing, ends: [neat, tossed], floor, to: 0, t: 1 }];
+        });
         // The football rolls on its own plan: furniture padded by its radius,
         // and his bed is an obstacle (its rim), not somewhere to lie.
         const ballNav = this.floorPlan(BALL_RADIUS, BALL_RADIUS, false);
@@ -212,7 +233,13 @@ export default class Decor {
         const player = SPOTS['Walnut record player'];
         const bench = SPOTS['Bed bench'];
         const pair = SPOTS['Entry bench'];
-        const shoes = at('Kicked-off Spezial (right)') ?? undefined;
+        const [one, two] = ['right', 'left'].map((side) =>
+            at(`Kicked-off Spezial (${side})`),
+        );
+        const shoes =
+            one && two
+                ? { x: (one.x + two.x) / 2, z: (one.z + two.z) / 2 }
+                : undefined;
         // Favourite places, each with something to look at.
         const haunts: [Point, Point | null][] = [
             [
@@ -391,6 +418,48 @@ export default class Decor {
         if (this.husky.fetch(ball, from)) this.float(this.heart, 200, 1.2, 300);
     }
 
+    shoes: {
+        thing: THREE.Object3D;
+        /** As they were left, and as he leaves them: x, z and turn. */
+        ends: (readonly [number, number, number])[];
+        floor: number;
+        to: number;
+        t: number;
+    }[] = [];
+
+    /** Begu's paws land on a shoe: off it flies; next time, back again. */
+    knock(which: number) {
+        const shoe = this.shoes[which];
+        if (!shoe) return;
+        shoe.to = 1 - shoe.to;
+        shoe.t = 0;
+        this.app.world.audioManager?.play('mouseDown', 0.22, -1200);
+    }
+
+    private fly(dt: number) {
+        for (const shoe of this.shoes) {
+            if (shoe.t >= 1) continue;
+            shoe.t = Math.min(1, shoe.t + dt / 0.6);
+            const { thing, t } = shoe;
+            const [from, to] = [shoe.ends[1 - shoe.to], shoe.ends[shoe.to]];
+            const k = 1 - (1 - t) ** 2;
+            const [x, z, turn] = from.map((a, i) => a + (to[i] - a) * k);
+            // Up, over, and one small bounce.
+            const up =
+                t < 0.7
+                    ? Math.sin((t / 0.7) * Math.PI) * 420
+                    : Math.sin(((t - 0.7) / 0.3) * Math.PI) * 70;
+            thing.position.set(x, shoe.floor + up, z);
+            thing.rotation.set(up / 900, turn, up / 700);
+        }
+    }
+
+    shoeLabel() {
+        return this.husky.bedtime
+            ? 'My Spezials · Begu’s asleep'
+            : 'Let Begu at my shoes';
+    }
+
     kickLabel() {
         if (this.football?.carried) return 'Begu’s bringing it back';
         if (this.husky.bedtime) return 'Kick the ball · Begu’s asleep';
@@ -437,6 +506,7 @@ export default class Decor {
             }
         }
         this.floaters = this.floaters.filter((f) => f.age < f.life);
+        this.fly(dt);
         if (!this.app.reducedMotion.matches) this.football?.update(dt);
         else if (this.football) this.football.velocity.set(0, 0);
         if (this.ballShadow && this.football) {

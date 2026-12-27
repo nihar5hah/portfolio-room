@@ -472,9 +472,13 @@ test('finding every record puts up a gold record and the Graduation Bear', async
         loader,
     );
     assert.equal(room.children.length, 0, 'nothing until they are all found');
-    bus.dispatch('recordsFound', { found: 10, total: 11 });
-    assert.equal(room.children.length, 0);
+    bus.dispatch('recordsFound', { found: 9, total: 11 });
     assert.equal(requests.length, 0, 'no download until then either');
+    bus.dispatch('recordsFound', { found: 10, total: 11 });
+    assert.equal(requests.length, 1, 'with one to go the bear sets off');
+    for (let i = 0; i < 60; i++) reward.update(1 / 60, false);
+    assert.ok(reward.plaque.scale.x < 0.01, 'and nothing shows yet');
+    assert.deepEqual(shown, []);
     bus.dispatch('recordsFound', { found: 11, total: 11 });
     assert.deepEqual(
         room.children.map((c) => c.name),
@@ -490,8 +494,9 @@ test('finding every record puts up a gold record and the Graduation Bear', async
     requests[0].arrive();
     assert.deepEqual(
         room.children.map((c) => c.name),
-        ['Gold record', 'Graduation Bear'],
+        ['Gold record', 'Bear’s lamp', 'Graduation Bear'],
     );
+    assert.ok(reward.disc.getObjectByName('Gold record label'));
     assert.ok(
         events.some(([e]) => e === 'recordsComplete'),
         'the room says so',
@@ -509,6 +514,13 @@ test('finding every record puts up a gold record and the Graduation Bear', async
     assert.equal(reward.plaque.scale.x, 1);
     assert.equal(reward.bear.scale.x, 1);
     reward.bear.updateMatrixWorld(true);
+    // Played again, and skipped: both are back at once.
+    reward.replay(5, 10);
+    reward.update(1 / 60, false);
+    assert.ok(reward.bear.scale.x < 0.01);
+    reward.hurry();
+    for (let i = 0; i < 60; i++) reward.update(1 / 60, false);
+    assert.equal(reward.plaque.scale.x + reward.bear.scale.x, 2);
     // The plush itself (not the shades' halo sprite).
     const bear = new THREE.Box3();
     reward.bear.traverse((o) => o.isMesh && bear.expandByObject(o, true));

@@ -27,6 +27,7 @@ test('on a phone the things in sight say what a tap does: three at most, none on
     const app = {
         camera: { instance: camera },
         renderer: { covered: false },
+        world: {},
         time: { elapsed: 0 },
         scene: {},
     };

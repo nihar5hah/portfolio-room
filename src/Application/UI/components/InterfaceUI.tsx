@@ -12,6 +12,7 @@ const ART = Object.fromEntries(
         assetUrl(`/room/albums/${slug}.webp`),
     ]),
 ) as Record<keyof typeof ALBUMS, string>;
+type Words = { title: string; line: string };
 export default function InterfaceUI() {
     const [visible, setVisible] = useState(false);
     const [inside, setInside] = useState(false);
@@ -22,6 +23,8 @@ export default function InterfaceUI() {
     const [asleep, setAsleep] = useState(false);
     const [hint, setHint] = useState(false);
     const [reward, setReward] = useState(0);
+    const [film, setFilm] = useState(false);
+    const [words, setWords] = useState<Words | null>(null);
     // There its name, its way in and its sound are PhoneScreen's.
     const [small] = useState(phone);
     // The moment the last record is found: say what just appeared.
@@ -38,6 +41,13 @@ export default function InterfaceUI() {
         return () => clearTimeout(t);
     }, [free]);
     useEffect(() => {
+        if (!film) return;
+        const onKey = (e: KeyboardEvent) =>
+            e.key === 'Escape' && new Application().world.finale?.skip();
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [film]);
+    useEffect(() => {
         const off = [
             bus.on('loadingScreenDone', () => setVisible(true)),
             bus.on('enterMonitor', () => {
@@ -50,9 +60,15 @@ export default function InterfaceUI() {
             bus.on('recordsFound', setRecords),
             bus.on('goodNight', setAsleep),
             bus.on('freeCamToggle', setFree),
+            // With reduced motion there is no film (Finale.ts): just say so.
             bus.on('recordsComplete', ({ total }: { total: number }) =>
-                setReward(total),
+                setReward(new Application().reducedMotion.matches ? total : 0),
             ),
+            bus.on('finale', ({ on }: { on: boolean }) => {
+                setFilm(on);
+                document.body.classList.toggle('film', on);
+            }),
+            bus.on('finaleWords', setWords),
         ];
         return () => off.forEach((f) => f());
     }, []);
@@ -104,12 +120,24 @@ export default function InterfaceUI() {
             )}
             <TvView />
             <Ps5View />
+            {film && (
+                <div
+                    className="finale"
+                    onClick={() => new Application().world.finale?.skip()}
+                >
+                    <p role="status" key={words?.title} hidden={!words}>
+                        {words?.title}
+                        <span>{words?.line}</span>
+                    </p>
+                    <button>Skip</button>
+                </div>
+            )}
             {reward > 0 && (
                 <p className="records-reward" role="status">
                     All {reward} records found.
                     <span>
-                        A gold record just went up by the clock, and the
-                        Graduation Bear is waiting on the window bench.
+                        A gold record just went up above the leather chair, and
+                        the Graduation Bear is waiting on the window bench.
                     </span>
                 </p>
             )}

@@ -280,6 +280,18 @@ test('Look Around keeps every orbit and zoom inside the walls, floor and ceiling
     for (let frame = 0; frame < 3; frame++) camera.update();
     assert.equal(sent.cameraNear, false, 'home again');
     camera.instance.aspect = 16 / 9;
+    // A film (Finale.ts) is laid over the visitor's view, and leaves it be.
+    const view = camera.instance.position.clone();
+    camera.film = {
+        position: new THREE.Vector3(0, 5000, 9000),
+        target: new THREE.Vector3(0, 0, -5000),
+        weight: 1,
+    };
+    for (let frame = 0; frame < 5; frame++) camera.update();
+    assert.ok(camera.instance.position.distanceTo(camera.film.position) < 1);
+    camera.film = null;
+    camera.update();
+    assert.ok(camera.instance.position.distanceTo(view) < 1, 'as it was');
     // Arrow keys walk around, except behind the TV or the PS5.
     let onKey;
     camera.orbitControls.listenToKeyEvents({
@@ -1092,6 +1104,10 @@ test('room furnishings align, stand on the floor and leave clear routes', async 
         `Spezial is shoe-sized (${(shoeLength / metre).toFixed(2)} m)`,
     );
     assert.ok(leftShoe.scale.z < 0, 'left Spezial mirrors the right scan');
+    const [one, other] = [rightModel, leftShoe].map((shoe) =>
+        new THREE.Box3().setFromObject(shoe, true),
+    );
+    assert.ok(one.max.z < other.min.z, 'side by side, not one in the other');
     for (const shoe of [
         'Kicked-off Spezial (left)',
         'Kicked-off Spezial (right)',

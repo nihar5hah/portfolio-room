@@ -191,6 +191,14 @@ export default class AlbumAudio {
         }
     }
 
+    /** Quieter for a while, under something else: 1 is as usual. */
+    duck(part: number) {
+        if (part === this.part) return;
+        this.part = part;
+        setVolume(this.audio, VOLUME * part);
+    }
+    private part = 1;
+
     /** Ease the volume down over ~1.2 s, then pause and restore the level. */
     fadeOut() {
         clearInterval(this.fade);
@@ -209,7 +217,7 @@ export default class AlbumAudio {
     play() {
         if (!this.entered || this.muted || !this.tracks.length) return;
         clearInterval(this.fade);
-        setVolume(this.audio, VOLUME);
+        setVolume(this.audio, VOLUME * this.part);
         this.userPaused = false;
         if (this.error) this.audio.src = this.tracks[this.index].src;
         this.error = false;

@@ -345,6 +345,7 @@ export default class Interactables {
             key === 'monitor' ||
             key === 'loading' ||
             document.querySelector('.boot-screen') ||
+            this.app.world?.finale?.playing ||
             (event.target as Element)?.closest?.('.room-interface, button, a')
         )
             return null;

@@ -52,6 +52,8 @@ type Step =
     | {
           kind: 'pose';
           clip: string;
+          /** What his paws do, partway into it. */
+          hit?: () => void;
           seconds: number;
           once?: boolean;
           speed?: number;
@@ -363,6 +365,12 @@ export default class Husky {
             this.queue.push({ kind: 'pose', clip: 'Idle_2', seconds: 6 });
             return;
         }
+        // The shoes by the door, early on: every visitor should see that.
+        if (!('shoes' in this.cooldowns) && this.elapsed > 12 && r < 0.4) {
+            used('shoes');
+            this.lastRare = this.elapsed;
+            if (this.pounceShoes()) return;
+        }
         // Rare Easter eggs: at most one every 45 s or so.
         if (this.elapsed - this.lastRare > 45 && r < 0.11) {
             const eggs = [
@@ -576,21 +584,42 @@ export default class Husky {
         this.queue.splice(2, 0, { kind: 'rise' });
     }
 
-    pounceShoes() {
+    /** Each time his paws land on a shoe: the first one, then the other. */
+    onShoe: (which: 0 | 1) => void = () => undefined;
+
+    /** Set on the shoes by the visitor: at once, and at a run. */
+    teaseShoes() {
+        if (this.bedtime || this.mood === 'playing') return false;
+        this.interrupt();
+        this.cooldowns.shoes = this.elapsed;
+        return this.pounceShoes(true);
+    }
+
+    pounceShoes(gallop = false) {
         const shoes = this.spots?.shoes;
-        if (!shoes || !this.nav) return;
-        const stand = this.nav.nearestFree({
-            x: shoes.x - 1200,
-            z: shoes.z - 900,
-        });
-        if (!stand) return;
+        if (!shoes || !this.nav) return false;
+        const stand = this.nav.nearestFree({ x: shoes.x - 1500, z: shoes.z });
+        if (!stand) return false;
         this.queue.push(
             { kind: 'mood', mood: 'playing' },
-            { kind: 'walk', to: stand },
+            { kind: 'walk', to: stand, gallop },
             { kind: 'face', at: shoes },
             { kind: 'pose', clip: 'Idle_2_HeadLow', seconds: 1.2 },
-            { kind: 'pose', clip: 'Attack', seconds: 1.15, once: true },
-            { kind: 'pose', clip: 'Attack', seconds: 1.15, once: true },
+            {
+                kind: 'pose',
+                clip: 'Attack',
+                seconds: 1.15,
+                once: true,
+                hit: () => this.onShoe(0),
+            },
+            { kind: 'pose', clip: 'Idle_2_HeadLow', seconds: 0.7 },
+            {
+                kind: 'pose',
+                clip: 'Attack',
+                seconds: 1.15,
+                once: true,
+                hit: () => this.onShoe(1),
+            },
             {
                 kind: 'pose',
                 clip: 'Idle_HitReact_Left',
@@ -600,6 +629,7 @@ export default class Husky {
             { kind: 'mood', mood: 'idle' },
             { kind: 'pose', clip: 'Idle_2', seconds: 2 },
         );
+        return true;
     }
 
     watchWindow() {
@@ -791,6 +821,10 @@ export default class Husky {
             case 'pose':
                 if (this.stepTime <= dt)
                     this.play(step.clip, !!step.once, step.speed ?? 1);
+                if (step.hit && this.stepTime > 0.45) {
+                    step.hit();
+                    step.hit = undefined;
+                }
                 return this.stepTime >= step.seconds;
             case 'spin': {
                 // Tail chasing: tight gallop circles on the spot.

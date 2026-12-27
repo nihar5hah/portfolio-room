@@ -432,7 +432,56 @@ export default class Camera extends EventEmitter {
         this.flyTo(target, away.add(target));
     }
 
+    /** Someone else's shot, over the visitor's own view (Finale.ts). */
+    film: {
+        position: THREE.Vector3;
+        target: THREE.Vector3;
+        weight: number;
+    } | null = null;
+    /** The visitor's own view meanwhile: kept, and given back each frame. */
+    private own: THREE.PerspectiveCamera | null = null;
+
     update() {
+        if (this.own) {
+            this.instance.position.copy(this.own.position);
+            this.instance.quaternion.copy(this.own.quaternion);
+            this.own = null;
+        }
+        this.place();
+        if (!this.film) return;
+        const { position, target, weight } = this.film;
+        this.own = this.instance.clone();
+        const shot = this.instance.clone();
+        shot.position.copy(position);
+        shot.lookAt(target);
+        this.instance.position.lerp(position, weight);
+        this.instance.quaternion.slerp(shot.quaternion, weight);
+        this.instance.fov = THREE.MathUtils.lerp(
+            this.own.fov,
+            this.lens(44),
+            weight,
+        );
+        this.instance.updateProjectionMatrix();
+        if (this.orbitControls) this.orbitControls.enabled = false;
+    }
+
+    /**
+     * Lenses are vertical angles authored for landscape. On a portrait
+     * phone that crops the room to a sliver, so keep the same horizontal
+     * angle instead (capped short of fisheye).
+     */
+    private lens(base: number) {
+        const { aspect } = this.instance;
+        const half = Math.tan(THREE.MathUtils.degToRad(base / 2));
+        return aspect >= 1
+            ? base
+            : Math.min(
+                  90,
+                  THREE.MathUtils.radToDeg(2 * Math.atan(half / aspect)),
+              );
+    }
+
+    private place() {
         TWEEN.update();
 
         const key = this.targetKeyframe || this.currentKeyframe;
@@ -443,23 +492,7 @@ export default class Camera extends EventEmitter {
             : key === CameraKey.IDLE || key === CameraKey.LOADING
               ? 44
               : 35;
-        // Lenses are vertical angles authored for landscape. On a portrait
-        // phone that crops the room to a sliver, so keep the same horizontal
-        // angle instead (capped short of fisheye).
-        const aspect = this.instance.aspect;
-        const fov =
-            aspect >= 1
-                ? base
-                : Math.min(
-                      90,
-                      THREE.MathUtils.radToDeg(
-                          2 *
-                              Math.atan(
-                                  Math.tan(THREE.MathUtils.degToRad(base / 2)) /
-                                      aspect,
-                              ),
-                      ),
-                  );
+        const fov = this.lens(base);
         if (this.instance.fov !== fov) {
             this.instance.fov = fov;
             this.instance.updateProjectionMatrix();

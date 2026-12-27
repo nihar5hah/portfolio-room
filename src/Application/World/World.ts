@@ -13,6 +13,7 @@ import Interactables from './Interactables';
 import Signs from './Signs';
 import { phone } from '../UI/blueprint';
 import RecordsReward from './Reward';
+import Finale, { BEATS } from './Finale';
 import bus from '../UI/EventBus';
 import { weatherFeed } from '../Utils/weatherFeed';
 import { batchRoom, batchStatic, mergeModel } from '../Utils/StaticBatch';
@@ -36,6 +37,7 @@ export default class World {
     audioManager: AudioManager;
     interactables: Interactables;
     reward: RecordsReward;
+    finale: Finale | undefined;
 
     constructor() {
         this.application = new Application();
@@ -90,13 +92,12 @@ export default class World {
                 interact.found.size,
                 interact.sleeves,
                 (plaque, bear) => {
-                    const album = () => this.audioManager.album;
                     if (plaque)
                         interact.add(plaque, () => ({
-                            label: `Gold record · all ${interact.sleeves} found · shuffle`,
+                            label: 'That was gold · see it again',
                             run: () => {
-                                album().next();
                                 bus.dispatch('muteToggle', false);
+                                this.finale?.start(this.farthest());
                             },
                         }));
                     if (!bear) return;
@@ -119,10 +120,26 @@ export default class World {
                         if (part instanceof THREE.Mesh)
                             this.environment.baked?.apply(part, 'air');
                     }),
+                () =>
+                    [...interact.sleeveAlbums]
+                        .map(
+                            (album) =>
+                                this.resources.items.texture[`poster_${album}`]
+                                    ?.image,
+                        )
+                        .filter((image) => image?.width > 8),
+                () => this.finale?.prepare(),
             );
-            bus.on('recordsComplete', () =>
-                this.decor?.husky.hop(this.application.reducedMotion.matches),
-            );
+            if (!this.application.reducedMotion.matches)
+                this.reward.waits = {
+                    record: BEATS.record,
+                    bear: BEATS.bear + 1.6,
+                };
+            this.finale = new Finale(this.reward);
+            bus.on('recordsComplete', () => {
+                this.decor?.husky.hop(this.application.reducedMotion.matches);
+                this.finale?.start(interact.point);
+            });
         }
         // The football: kick it and Begu fetches it.
         if (this.interactables && this.decor?.football)
@@ -132,6 +149,13 @@ export default class World {
                     ? undefined
                     : 'Kick the ball',
                 run: () => this.decor.kick(),
+                instant: true,
+            }));
+        for (const { thing } of this.decor?.shoes ?? [])
+            this.interactables?.add(thing, () => ({
+                label: this.decor.shoeLabel(),
+                sign: this.decor.shoeLabel(),
+                run: () => this.decor.husky.teaseShoes(),
                 instant: true,
             }));
         if (this.interactables && phone()) {
@@ -191,6 +215,17 @@ export default class World {
         this.applyQuality(quality.settings, true);
         // Every shader and texture, before the visitor walks in.
         await this.application.renderer.warmUp();
+    }
+
+    /** The hidden record farthest from the gold one: a wave from there. */
+    private farthest() {
+        const at = (o: THREE.Object3D) =>
+            o.getWorldPosition(new THREE.Vector3());
+        const gold = at(this.reward.plaque!);
+        return this.interactables.targets
+            .filter(({ object }) => object.name.startsWith('Album sleeve'))
+            .map(({ object }) => at(object))
+            .sort((a, b) => b.distanceTo(gold) - a.distanceTo(gold))[0];
     }
 
     batching: ReturnType<typeof batchStatic> | undefined;
@@ -276,7 +311,10 @@ export default class World {
         this.reward?.update(
             this.application.time.delta / 1000,
             this.application.reducedMotion.matches,
+            1 - 0.92 * (this.environment?.sleep ?? 0),
+            this.environment?.dark,
         );
+        this.finale?.update(this.application.time.delta / 1000);
         if (this.audioManager)
             this.audioManager.update(
                 this.application.camera.instance.position.length(),

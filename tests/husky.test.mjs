@@ -241,6 +241,19 @@ test('Begu roams, naps in his bed, eats, does rare tricks, loves being petted an
         ['door', () => dog.waitAtDoor(), 'pose:Idle'],
     ])
         assert.ok(finish(start).has(clip), `${name} plays`);
+    // The shoes: his paws land on one, then the other; a click sets him on
+    // them at a run, but not twice at once.
+    const hits = [];
+    dog.onShoe = (which) => hits.push(which);
+    finish(() => dog.pounceShoes());
+    assert.deepEqual(hits, [0, 1]);
+    finish(() => {
+        assert.equal(dog.teaseShoes(), true);
+        assert.ok(dog.queue.some((step) => step.gallop));
+        dog.mood = 'playing';
+        assert.equal(dog.teaseShoes(), false);
+    });
+    assert.equal(hits.length, 4);
     assert.equal(dog.lying, false, 'back on his feet after playing dead');
     // Petting: tail wags and he leans in; five pets in a row set off zoomies.
     const camera = new THREE.Vector3(0, 5000, 12000);

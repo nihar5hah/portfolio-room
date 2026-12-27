@@ -136,6 +136,7 @@ test('Begu’s label asks what hides him between the Mac’s turns, and never wi
     const decor = Object.assign(Object.create(made.default.prototype), {
         app,
         floaters: [],
+        shoes: [],
         labelBeat: -1,
         husky: { mood: 'idle', update: () => false },
         dog: new THREE.Group(),

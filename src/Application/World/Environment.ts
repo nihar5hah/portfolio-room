@@ -118,6 +118,8 @@ export default class Environment {
     /** Good Night: 0 awake, 1 asleep, eased in `update`. */
     sleep = 0;
     sleepTarget = 0;
+    /** 0 in daylight, 1 after dark. */
+    dark = 1;
     mirror: THREE.MeshBasicMaterial | undefined;
     mirrorGlass: THREE.Mesh | undefined;
     reflector: Mirror | undefined;
@@ -1430,7 +1432,7 @@ export default class Environment {
             ['poster_mbdtf', -7700, stood(1.27), -6345, 0, -0.12], // the record ledge
             ['poster_tlop', -4700, stood(0.4925), 17700, Math.PI, -0.13], // media console, left end
             [
-                'poster_currents',
+                'poster_atlonglast',
                 4900,
                 stood(0.4925),
                 17700,
@@ -1445,7 +1447,7 @@ export default class Environment {
                 quarter - 0.3,
                 -0.16,
             ], // the window seat
-            ['poster_blonde', 17830, stood(1.668), 3730, -quarter, -0.12], // the ledge over the bed
+            ['poster_utopia', 17830, stood(1.668), 3730, -quarter, -0.12], // the ledge over the bed
             ['poster_808s', 17720, stood(0.48), 8030, -quarter - 0.2, -0.14], // the far bedside table
             [
                 'poster_jackboys',
@@ -1456,7 +1458,7 @@ export default class Environment {
                 -quarter,
             ], // flat on the reading table
             [
-                'poster_astroworld',
+                'poster_collegedropout',
                 pitX0 + 420,
                 tatamiTop + SLEEVE / 2,
                 tatamiZ0 + TATAMI.depth / 2,
@@ -2010,6 +2012,7 @@ export default class Environment {
         const asleep = this.sleep,
             awake = 1 - asleep;
         const dark = 1 - THREE.MathUtils.smoothstep(day, 0.25, 0.8);
+        this.dark = dark;
         for (const lamp of Object.values(this.switches ?? {})) {
             // On all day too: hardly any of it gets in.
             const target = lamp.manual === null ? awake : lamp.manual ? 1 : 0;
