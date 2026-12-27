@@ -240,7 +240,15 @@ const Desktop: React.FC<DesktopProps> = (props) => {
 
     useEffect(() => {
         const open = () => openApp('begu');
-        const openResume = () => openApp('resume');
+        const openResume = () => {
+            // A phone's own viewer shows the page itself, and zooms.
+            if (
+                window.parent === window &&
+                window.matchMedia('(max-width: 700px)').matches
+            )
+                location.assign('/resume.pdf');
+            else openApp('resume');
+        };
         // The room asks for an app when a visitor clicks an object (turntable,
         // bookshelf, jerseys, Begu). Route is a portfolio page such as /notes.
         const openRoute = (key: string, route?: string) => {

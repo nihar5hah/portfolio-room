@@ -14,14 +14,23 @@ export default class Sizes extends EventEmitter {
         this.height = window.innerHeight;
         this.pixelRatio = this.ratio();
 
-        // Resize event
-        window.addEventListener('resize', () => {
+        const resized = () => {
             this.width = window.innerWidth;
             this.height = window.innerHeight;
             this.pixelRatio = this.ratio();
 
             this.trigger('resize');
-        });
+        };
+        window.addEventListener('resize', resized);
+        // Safari on an iPhone starts a page as tall as the screen, shrinks it
+        // between its bars, and does not always say so.
+        new ResizeObserver(() => {
+            if (
+                this.width !== window.innerWidth ||
+                this.height !== window.innerHeight
+            )
+                resized();
+        }).observe(document.documentElement);
     }
 
     // Without a quality governor: 2x DPR is 4x the fragments of 1x; the room

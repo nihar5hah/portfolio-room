@@ -55,6 +55,7 @@ test('room objects open their apps; hidden records count once and persist', () =
             audioManager: { album: { playAlbum: (a) => picked.push(a) } },
         },
     };
+    let onPhone = false;
     const exports = {};
     const ts = require('typescript');
     new Function(
@@ -83,6 +84,8 @@ test('room objects open their apps; hidden records count once and persist', () =
         if (name === '../UI/EventBus')
             return { default: { dispatch: (n, d) => events.push([n, d]) } };
         if (name === '../Utils/StaticBatch') return { STILL: 1 };
+        if (name === '../UI/blueprint') return { phone: () => onPhone };
+        if (name === './DeskMonitor') return { LCD: 'LCD', PICTURE: [2, 1] };
         return require(name);
     }, exports);
 
@@ -218,6 +221,35 @@ test('room objects open their apps; hidden records count once and persist', () =
     assert.equal(pets, 1, 'one tap pets him');
     dog.removeFromParent();
     scene.updateMatrixWorld(true);
+
+    // A phone's captions (Signs.ts): one tap on the words, or on a thing
+    // whose words are up, does it. The player plays, without the Mac.
+    onPhone = true;
+    let plays = 0;
+    app.world.audioManager.album.audio = { paused: true };
+    app.world.audioManager.album.toggle = () => plays++;
+    interact.signs = { at: () => null, shows: (o) => o === turntable };
+    listeners.pointerdown(tap);
+    listeners.pointerup(tap);
+    assert.equal(plays, 1, 'told already: no second tap');
+    interact.signs = {
+        at: () => ({ label: 'Words', run: () => (plays += 10), instant: true }),
+        shows: () => false,
+    };
+    listeners.pointerdown(tap);
+    listeners.pointerup(tap);
+    assert.equal(plays, 11, 'the words themselves');
+    // While Begu runs, a tap anywhere is a jump.
+    let jumps = 0;
+    app.world.environment = {
+        deskMonitor: { playing: true, jump: () => jumps++ },
+    };
+    interact.signs = undefined;
+    listeners.pointerdown({ ...tap, clientX: 5, clientY: 990 });
+    listeners.pointerup({ ...tap, clientX: 5, clientY: 990 });
+    assert.equal(jumps, 1);
+    delete app.world.environment;
+    onPhone = false;
 
     app.camera.currentKeyframe = 'monitor';
     listeners.pointermove(centre);

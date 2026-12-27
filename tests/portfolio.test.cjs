@@ -322,6 +322,10 @@ test('readable resume preview stays paired with the downloadable PDF', () => {
         ),
         'Run python3 scripts/render-resume.py after updating the PDF',
     );
+    // The page as the PDF has it, and every link where it is in the PDF.
+    assert.match(preview, /<img src="\/resume-page\.svg"/);
+    assert.ok(fs.existsSync(path.join(root, 'static/resume-page.svg')));
+    assert.equal(preview.match(/<a /g).length, 9);
     const content = (html) =>
         decodeHTML(
             html

@@ -253,21 +253,31 @@ test('the PS5 covers the room completely, through the same modal behaviour', () 
     assert.match(source, /ref=\{view\}\s+className="ps5-view"/);
 });
 
-test('phones load the small blueprint, everything else the full one', () => {
+test('phones load the room’s picture, tablets the small blueprint, the rest the full one', () => {
     const saved = [globalThis.window, globalThis.matchMedia];
     const { blueprintUrl } = load('UI/blueprint.ts', {
         '../Utils/assetUrl': { default: (path) => `${path}?v=1` },
     });
     const on = (innerWidth, touch) => {
+        const fits = (query) =>
+            query
+                .split(', ')
+                .some(
+                    (part) =>
+                        part.includes('coarse') === touch &&
+                        (!part.includes('max-width: 700px') ||
+                            innerWidth <= 700) &&
+                        !part.includes('max-height'),
+                );
         globalThis.window = { innerWidth };
         globalThis.matchMedia = (query) => ({
-            matches: query.includes('coarse') ? touch : !touch,
+            matches: fits(query),
         });
         return blueprintUrl();
     };
     try {
         assert.equal(on(1440, false), '/room/blueprint.webp?v=1');
-        assert.equal(on(390, true), '/room/blueprint-small.webp?v=1');
+        assert.equal(on(390, true), '/room/cover.webp?v=1');
         assert.equal(on(1024, true), '/room/blueprint-small.webp?v=1');
     } finally {
         [globalThis.window, globalThis.matchMedia] = saved;

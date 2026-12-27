@@ -229,6 +229,45 @@ of triangles in the same six views, portrait, without the mirror:
 - **The mirror** is redrawn every third frame on phones, and a little past the
   screen's edge, so glass that runs off it no longer means every frame.
 
+## Eighth pass: a phone's first visit
+
+A visitor from a link in another app arrives with nothing saved. Measured so
+on a simulated iPhone 17 Pro (Safari 26), every shader new to the driver, over
+12 Mbps with 70 ms of delay, two visits each in turns:
+
+| | Before | After |
+| --- | --- | --- |
+| Something to see and to press | 13.0 to 14.2 s | 0.5 s |
+| The room itself is up | 13.0 to 14.2 s | 7.3 to 7.7 s |
+| Shaders | 51 | 38 |
+| Downloaded | 7.1 MB | 6.5 MB |
+
+- **A phone has no loading screen.** The page holds a picture of the room
+  (`room/cover.webp`, 48 KB) from just where the camera starts, a name, the
+  way in, filling as the room loads, and a link to the work that is there from
+  the start. The room takes the picture's place when it is up
+  (`PhoneScreen.tsx`). Inside, a few words over the things in sight say what a
+  tap does (`World/Signs.ts`): three at most, one look through the room for
+  them every 120 ms.
+- **The page's size is watched, not only `resize`** (`Utils/Sizes.ts`): Safari
+  on an iPhone starts a page as tall as the screen, and the room could keep
+  that size, a fifth more to draw and too low on the screen.
+- **Shaders are built while the files load** (`Utils/Rehearsal.ts`), from a
+  recording of them, 30 KB (`scripts/record-shaders.js`; a test says when to
+  make it again). A computer's first visit is about a quarter shorter too.
+  In a worker with a canvas of its own it took twice as long in Safari; drawing
+  with each while others were still building held the page for 3 s.
+- **Fewer of them**: every plain finish is mixed (`StaticBatch.ts`), small
+  things share the scans' shader, and pieces a batch stands in for no longer
+  have theirs built for nothing.
+- **Phones** take the walls' light at half the size (`scripts/half-light.py`)
+  and the view from the window once the room is up.
+- What repaints the page while the room is built slows that down: an animated
+  background made it 2.5 s longer, a `transform` costs nothing.
+- To measure a first visit, end the last one on an empty page: Safari brings
+  back the old tab beside the new one, and both load. And use an address it has
+  not seen: `no-store` does not empty what it saved before.
+
 ## How it works
 
 ### Quality tiers and the governor (`src/Application/Utils/Quality.ts`)

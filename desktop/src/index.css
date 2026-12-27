@@ -896,6 +896,10 @@ img {
     color: var(--mac-text);
     gap: 9px;
 }
+.nav-room,
+.home-begu {
+    display: none;
+}
 .nav-links svg {
     flex: none;
     color: #007aff; /* macOS accent, like Finder's sidebar */
@@ -2307,4 +2311,158 @@ html[data-embedded][data-theme='dark'] .os-dock {
 }
 .page-pending {
     min-height: 240px;
+}
+
+/* ───────────── Phones: the pages alone ─────────────
+   No menu bar, window or dock: a phone has no room for a pretend Mac around
+   a page. The colours are the room's, where the visitor comes from. */
+@media (max-width: 700px) {
+    html:not([data-embedded])[data-theme='dark'] {
+        --mac-text: #f4eee3;
+        --mac-muted: #a39b8f;
+        --mac-hairline: rgba(244, 238, 227, 0.14);
+        --mac-link: #e3bb7d;
+        --mac-window: #0f0c0a;
+        --mac-card: #1a1613;
+        --mac-fill: rgba(244, 238, 227, 0.08);
+        --ink: #f4eee3;
+        background: #0f0c0a;
+    }
+    html:not([data-embedded]) :is(.system-menu, .os-dock, .window-status) {
+        display: none;
+    }
+    /* The browser's own bars take their colour from here. */
+    html:not([data-embedded]) :is(body, .os-desktop) {
+        background: var(--mac-window) !important;
+    }
+    html:not([data-embedded]) .os-window {
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100dvh !important;
+        border-radius: 0;
+        background: var(--mac-window);
+        box-shadow: none;
+    }
+    html:not([data-embedded]) .os-window:has(.portfolio-shell) .os-titlebar,
+    html:not([data-embedded]) .traffic-minimize {
+        display: none;
+    }
+    /* Begu, the music: a plain bar with a way back. */
+    html:not([data-embedded]) .os-titlebar {
+        height: 52px;
+        min-height: 52px;
+        border-color: var(--mac-hairline);
+        background: none;
+        color: var(--mac-text);
+        font-size: 16px;
+    }
+    html:not([data-embedded]) .traffic-lights {
+        top: 4px;
+    }
+    html:not([data-embedded]) .traffic-button {
+        width: 44px;
+        height: 44px;
+        color: var(--mac-text);
+    }
+    html:not([data-embedded]) .traffic-button::before {
+        display: none;
+    }
+    html:not([data-embedded]) .traffic-button span,
+    html:not([data-embedded]) .traffic-button svg {
+        width: 18px;
+        height: 18px;
+        opacity: 1;
+    }
+    html:not([data-embedded]) .traffic-button span {
+        color: var(--mac-text);
+    }
+    /* His picture says who it is already. */
+    html:not([data-embedded]) .os-window:has(.msg-app) .showcase-header {
+        display: none;
+    }
+    html:not([data-embedded]) .os-window:has(.msg-app) .os-titlebar {
+        position: absolute;
+        border: 0;
+    }
+    html:not([data-embedded]) :is(.msg-app, .msg-contact) {
+        background: none;
+    }
+    html:not([data-embedded]) .msg-replies button {
+        border-color: var(--mac-hairline);
+    }
+    /* The name, the way back to the room, and five words to go by. */
+    html:not([data-embedded]) .portfolio-nav {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        padding: 14px 20px 0;
+        background: none;
+        border-color: var(--mac-hairline);
+    }
+    html:not([data-embedded]) .nav-identity {
+        padding: 0;
+        color: var(--mac-text);
+        font: 700 20px var(--mac-font);
+        letter-spacing: -0.02em;
+    }
+    html:not([data-embedded]) .nav-identity small,
+    html:not([data-embedded]) .nav-links :is(svg, button, a[href='#/']) {
+        display: none;
+    }
+    html:not([data-embedded]) .nav-room {
+        display: block;
+        padding: 10px 0;
+        color: var(--mac-muted);
+        font: 15px var(--mac-font);
+        text-decoration: none;
+    }
+    html:not([data-embedded]) .nav-links {
+        flex-basis: 100%;
+        justify-content: space-between;
+        padding: 0;
+    }
+    html:not([data-embedded]) .nav-links a,
+    html:not([data-embedded]) .nav-links a:hover {
+        flex: none;
+        min-width: 0;
+        min-height: 44px;
+        padding: 0;
+        border-radius: 0;
+        background: none;
+        color: var(--mac-muted);
+        font: 15px/44px var(--mac-font);
+    }
+    html:not([data-embedded]) .nav-links a.active {
+        color: var(--mac-text);
+        box-shadow: inset 0 -2px 0 var(--mac-text);
+    }
+    html:not([data-embedded]) .portfolio-page {
+        padding-bottom: calc(40px + env(safe-area-inset-bottom));
+    }
+    /* The work is right below, and About is in the bar. */
+    html:not([data-embedded]) .page-actions .primary-link,
+    html:not([data-embedded]) .page-actions .text-link {
+        display: none;
+    }
+    html:not([data-embedded]) .page-actions .secondary-link {
+        min-height: 48px;
+        padding: 0 24px;
+        border-radius: 10px;
+        background: var(--mac-text);
+        color: var(--mac-window);
+        font: 600 16px var(--mac-font);
+    }
+    html:not([data-embedded]) .home-begu {
+        display: block;
+        width: 100%;
+        margin-top: 28px;
+        padding: 18px 0;
+        border: 0;
+        border-top: 1px solid var(--mac-hairline);
+        background: none;
+        color: var(--mac-link);
+        font: 16px var(--mac-font);
+        text-align: left;
+    }
 }

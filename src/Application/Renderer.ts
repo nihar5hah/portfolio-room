@@ -5,6 +5,7 @@ import Sizes from './Utils/Sizes';
 import Camera from './Camera/Camera';
 import UIEventBus from './UI/EventBus';
 import Time from './Utils/Time';
+import { rehearse } from './Utils/Rehearsal';
 import type { QualitySettings } from './Utils/Quality';
 
 /**
@@ -186,6 +187,9 @@ export default class Renderer {
      */
     async warmUp() {
         try {
+            await this.rehearsal;
+            // Its draws went past three.js.
+            this.instance.resetState();
             do {
                 while (this.lost) await pause(100);
                 this.attempt = this.losses;
@@ -225,6 +229,29 @@ export default class Renderer {
         }
         this.ready = true;
         UIEventBus.dispatch('roomReady', {});
+    }
+
+    private rehearsal: Promise<void> | undefined;
+
+    /**
+     * Start on the shaders at once, before there is a room to draw
+     * (Utils/Rehearsal.ts). Only the two ways most visitors see it are
+     * recorded.
+     */
+    rehearse() {
+        const { tier, device } = this.application.quality;
+        const shape =
+            tier === 'medium' && device.touch
+                ? 'phone'
+                : tier === 'high' && !device.touch
+                  ? 'high'
+                  : null;
+        if (!shape) return;
+        this.rehearsal = rehearse(
+            this.instance.getContext() as WebGL2RenderingContext,
+            `/room/shaders-${shape}.json`,
+            (done) => until(done, 8),
+        ).catch(() => undefined);
     }
 
     /** Resolves when the GPU has done everything asked of it so far. */
@@ -268,7 +295,7 @@ export default class Renderer {
         const { reflector } = this.application.world.environment;
         const groups = [...byShader.values()];
         // One shader to begin with; more at a time where they come easily.
-        let size = 1;
+        let size = this.rehearsal ? 8 : 1;
         while (groups.length && !this.broken) {
             const start = performance.now();
             const batch = groups.splice(0, size).flat();

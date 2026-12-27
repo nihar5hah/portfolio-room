@@ -81,6 +81,7 @@ test('Begu can always get past what comes, and does run into it', () => {
 });
 
 test('the desk monitor shows code, plays when asked, and goes back', () => {
+    globalThis.matchMedia = () => ({ matches: false });
     const keys = page();
     const code = new THREE.Texture();
     const { default: DeskMonitor } = load('World/DeskMonitor.ts', {
@@ -100,7 +101,14 @@ test('the desk monitor shows code, plays when asked, and goes back', () => {
     monitor.update(16);
     assert.equal(material.map, code);
     assert.equal(space(), false, 'space is not its key until it plays');
+    // Clicked in the Mac before: its page has the keyboard, and would scroll.
+    let let_go = 0;
+    document.activeElement = { tagName: 'IFRAME', blur: () => let_go++ };
     monitor.start();
+    assert.equal(let_go, 1, 'the game takes the keyboard');
+    document.activeElement = { tagName: 'BODY', blur: () => let_go++ };
+    monitor.jump();
+    assert.equal(let_go, 1);
     assert.ok(monitor.playing && material.map !== code);
     assert.equal(space({ closest: () => true }), false, 'nor while typing');
     monitor.update(16);

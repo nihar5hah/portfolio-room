@@ -23,7 +23,7 @@ import { bangaloreHour, skyState, SkyState } from './DayNight';
 import Weather from './Weather';
 import WindowView from './WindowView';
 import BakedLight, { type BakedTile } from './BakedLight';
-import DeskMonitor from './DeskMonitor';
+import DeskMonitor, { LCD, PICTURE } from './DeskMonitor';
 import Furniture, { type Surface } from './Furniture';
 import RoomReflection from './RoomReflection';
 import Mirror from './Mirror';
@@ -583,10 +583,10 @@ export default class Environment {
         );
         this.deskMonitor = new DeskMonitor(lcd);
         const picture = new THREE.Mesh(
-            new THREE.PlaneGeometry(0.776 * M, 0.4368 * M),
+            new THREE.PlaneGeometry(...PICTURE),
             lcd,
         );
-        picture.name = 'Picture on the Kreo monitor';
+        picture.name = LCD;
         picture.position.set(0, 0.3718 * M, 0.041 * M);
         monitor.add(picture);
         lit(place('Keyboard', 1500, DESK + 0.0024, -3640, -0.05), 'strip', 1.1);
@@ -1180,7 +1180,12 @@ export default class Environment {
                 album,
                 textures[`poster_${album}`],
             );
-            furniture.own(stand(name, 'Poster'), 'art').map = map;
+            const sheet = furniture.own(stand(name, 'Poster'), 'art');
+            sheet.map = map;
+            // A flat sheet has no folds to shade, nor a back to show.
+            sheet.vertexColors = false;
+            sheet.color.set('#ffffff');
+            sheet.side = THREE.FrontSide;
             return paint;
         });
         // Where the cables go: a plate for the door's switch, and one behind
@@ -1612,7 +1617,8 @@ export default class Environment {
             for (let i = 0; i < uv.count; i++)
                 uv.setXY(i, uv.getX(i) * 9.3, uv.getY(i) * 9.3);
             const duneFabric = wool.clone();
-            duneFabric.userData = {};
+            // Its colour is still sRGB (World.ts), and it may be mixed.
+            duneFabric.userData = { finish: true };
             duneFabric.color.set(DUNE_COLOR);
             duneFabric.vertexColors = true;
             const cushions = new THREE.Mesh(baked, duneFabric);
@@ -1767,6 +1773,7 @@ export default class Environment {
                 color: '#8d897f',
                 roughness: 0.3,
                 vertexColors: true,
+                userData: { finish: true },
             }),
         );
         bowl.scale.y = 0.45;

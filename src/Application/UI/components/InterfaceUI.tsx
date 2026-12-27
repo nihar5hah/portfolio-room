@@ -6,6 +6,7 @@ import TvView from './TvView';
 import Goat from './Goat';
 import Ps5View from './Ps5View';
 import assetUrl from '../../Utils/assetUrl';
+import { phone } from '../blueprint';
 const ART = Object.fromEntries(
     Object.keys(ALBUMS).map((slug) => [
         slug,
@@ -22,6 +23,8 @@ export default function InterfaceUI() {
     const [asleep, setAsleep] = useState(false);
     const [hint, setHint] = useState(false);
     const [reward, setReward] = useState(0);
+    // There its name, its way in and its sound are PhoneScreen's.
+    const [small] = useState(phone);
     // The moment the last record is found: say what just appeared.
     useEffect(() => {
         if (!reward) return;
@@ -80,21 +83,26 @@ export default function InterfaceUI() {
             data-inside={inside}
             onMouseDown={(e) => e.stopPropagation()}
         >
-            <button
-                id="begu-label"
-                onClick={chat}
-                aria-label="Chat with Begu, the husky (click Begu himself to pet him)"
-            >
-                Begu <span>Say hi</span>
-            </button>
-            <button
-                id="laptop-label"
-                onClick={enter}
-                aria-label="Open my portfolio"
-                hidden
-            >
-                Open my portfolio
-            </button>
+            {/* A phone's are Signs.ts. */}
+            {!small && (
+                <>
+                    <button
+                        id="begu-label"
+                        onClick={chat}
+                        aria-label="Chat with Begu, the husky (click Begu himself to pet him)"
+                    >
+                        Begu <span>Say hi</span>
+                    </button>
+                    <button
+                        id="laptop-label"
+                        onClick={enter}
+                        aria-label="Open my portfolio"
+                        hidden
+                    >
+                        Open my portfolio
+                    </button>
+                </>
+            )}
             <TvView />
             <Goat />
             <Ps5View />
@@ -116,7 +124,7 @@ export default function InterfaceUI() {
                 </p>
             )}
             <header>
-                <span className="room-name">Nihar Shah</span>
+                {!small && <span className="room-name">Nihar Shah</span>}
                 {records.found > 0 && !inside && (
                     // Only appears once someone has found a hidden record.
                     <span className="records-found" role="status">
@@ -156,79 +164,81 @@ export default function InterfaceUI() {
                     <button onClick={chat}>Chat with Begu</button>
                 </div>
             )}
-            <footer>
-                {album ? (
-                    <div className="album-controls">
-                        <button
-                            onClick={() =>
-                                new Application().world.audioManager.album.toggle()
-                            }
-                            aria-label={`${album.playing ? 'Pause' : 'Play'} ${album.title}`}
-                        >
-                            <span
-                                className="album-thumb"
-                                data-playing={album.playing}
+            {!small && (
+                <footer>
+                    {album ? (
+                        <div className="album-controls">
+                            <button
+                                onClick={() =>
+                                    new Application().world.audioManager.album.toggle()
+                                }
+                                aria-label={`${album.playing ? 'Pause' : 'Play'} ${album.title}`}
                             >
-                                <img src={ART[album.album]} alt="" />
-                            </span>
-                            <span>
-                                {album.title}
-                                <small>
-                                    {album.error
-                                        ? 'Can’t play this · try again'
-                                        : `${ALBUMS[album.album]} · Shuffle`}
-                                </small>
-                            </span>
+                                <span
+                                    className="album-thumb"
+                                    data-playing={album.playing}
+                                >
+                                    <img src={ART[album.album]} alt="" />
+                                </span>
+                                <span>
+                                    {album.title}
+                                    <small>
+                                        {album.error
+                                            ? 'Can’t play this · try again'
+                                            : `${ALBUMS[album.album]} · Shuffle`}
+                                    </small>
+                                </span>
+                            </button>
+                            <button
+                                aria-label="Next song"
+                                onClick={() =>
+                                    new Application().world.audioManager.album.next()
+                                }
+                            >
+                                →
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="room-caption">
+                            <p>Open the Mac to explore my work and résumé.</p>
+                        </div>
+                    )}
+                    {hint && (
+                        <p className="look-hint" role="status">
+                            {touch
+                                ? 'Drag to look · pinch to zoom · double-tap to go there'
+                                : 'Drag to look · right-drag or arrow keys to move · scroll to zoom · double-click to go there'}
+                        </p>
+                    )}
+                    <div className="room-controls">
+                        <button
+                            onClick={() => {
+                                bus.dispatch('muteToggle', !mute);
+                                setMute(!mute);
+                            }}
+                        >
+                            {mute ? 'Unmute' : 'Mute'}
                         </button>
                         <button
-                            aria-label="Next song"
-                            onClick={() =>
-                                new Application().world.audioManager.album.next()
-                            }
+                            className="look-around"
+                            data-on={free}
+                            onClick={() => {
+                                bus.dispatch('freeCamToggle', !free);
+                                setFree(!free);
+                                setInside(false);
+                            }}
                         >
-                            →
+                            {free ? 'Reset view' : 'Look around'}
+                        </button>
+                        <button
+                            className="enter-computer"
+                            onClick={inside ? leave : enter}
+                        >
+                            {inside ? 'Step back' : 'Use the Mac'}
                         </button>
                     </div>
-                ) : (
-                    <div className="room-caption">
-                        <p>Open the Mac to explore my work and résumé.</p>
-                    </div>
-                )}
-                {hint && (
-                    <p className="look-hint" role="status">
-                        {touch
-                            ? 'Drag to look · pinch to zoom · double-tap to go there'
-                            : 'Drag to look · right-drag or arrow keys to move · scroll to zoom · double-click to go there'}
-                    </p>
-                )}
-                <div className="room-controls">
-                    <button
-                        onClick={() => {
-                            bus.dispatch('muteToggle', !mute);
-                            setMute(!mute);
-                        }}
-                    >
-                        {mute ? 'Unmute' : 'Mute'}
-                    </button>
-                    <button
-                        className="look-around"
-                        data-on={free}
-                        onClick={() => {
-                            bus.dispatch('freeCamToggle', !free);
-                            setFree(!free);
-                            setInside(false);
-                        }}
-                    >
-                        {free ? 'Reset view' : 'Look around'}
-                    </button>
-                    <button
-                        className="enter-computer"
-                        onClick={inside ? leave : enter}
-                    >
-                        {inside ? 'Step back' : 'Use the Mac'}
-                    </button>
-                </div>
-            </footer>
+                </footer>
+            )}
         </div>
     );
 }

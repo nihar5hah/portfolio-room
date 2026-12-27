@@ -17,7 +17,7 @@ import {
     DeskKeyframe,
     OrbitControlsStart,
 } from './CameraKeyframes';
-import { tooSmallForMac } from '../UI/blueprint';
+import { phone, tooSmallForMac } from '../UI/blueprint';
 
 export enum CameraKey {
     IDLE = 'idle',
@@ -46,6 +46,12 @@ export const ROAM = {
     minDistance: 1200,
     maxDistance: 29000,
 } as const;
+
+/** Where a phone's visitor stands once inside, and what they look at. */
+const HOME = {
+    position: new THREE.Vector3(-5600, 2700, 9000),
+    target: new THREE.Vector3(-1900, -400, -3000),
+};
 
 const clampTo = (
     v: THREE.Vector3,
@@ -246,12 +252,16 @@ export default class Camera extends EventEmitter {
             if (window.matchMedia('(pointer: coarse)').matches) {
                 // A standing eye height reads better on a tall portrait screen
                 // than the high desktop orbit start.
-                if (this.instance.aspect < 1)
-                    this.keyframes.orbitControlsStart.position.set(
-                        -13000,
-                        5200,
-                        15500,
-                    );
+                const start = this.keyframes.orbitControlsStart;
+                if (phone()) {
+                    // From just where its picture was taken (PhoneScreen):
+                    // the picture comes to life, and nothing jumps.
+                    const { position, focalPoint } = this.keyframes.loading;
+                    start.position.copy(position);
+                    start.focalPoint.copy(focalPoint);
+                    this.orbitControls.target.copy(focalPoint);
+                } else if (this.instance.aspect < 1)
+                    start.position.set(-13000, 5200, 15500);
                 UIEventBus.dispatch('freeCamToggle', true);
                 this.orbitControls.autoRotate =
                     !this.application.reducedMotion.matches;
@@ -262,6 +272,12 @@ export default class Camera extends EventEmitter {
                 return;
             }
             this.transition(CameraKey.IDLE, 2500, TWEEN.Easing.Exponential.Out);
+        });
+        // Through a phone's door (PhoneScreen), down into the room.
+        UIEventBus.on('roomEntered', () => {
+            const walk = () =>
+                this.freeCam ? this.home(2200) : requestAnimationFrame(walk);
+            walk();
         });
     }
 
@@ -362,6 +378,8 @@ export default class Camera extends EventEmitter {
     focusOn(event: { clientX: number; clientY: number }) {
         const hit = this.pick(event);
         if (!hit || !this.freeCam || !this.orbitControls) return;
+        // Quick taps are jumps then (DeskMonitor.ts).
+        if (this.application.world?.environment?.deskMonitor?.playing) return;
         const target = clampTo(hit.point.clone(), ROAM.target);
         const offset = this.instance.position
             .clone()
@@ -369,17 +387,49 @@ export default class Camera extends EventEmitter {
         offset.setLength(
             THREE.MathUtils.clamp(offset.length(), ROAM.minDistance, 5200),
         );
-        const position = clampTo(target.clone().add(offset), ROAM.camera);
-        const duration = this.application.reducedMotion?.matches ? 0 : 800;
-        const ease = TWEEN.Easing.Cubic.InOut;
-        new TWEEN.Tween(this.orbitControls.target)
-            .to({ x: target.x, y: target.y, z: target.z }, duration)
-            .easing(ease)
-            .start();
-        new TWEEN.Tween(this.instance.position)
-            .to({ x: position.x, y: position.y, z: position.z }, duration)
-            .easing(ease)
-            .start();
+        this.flyTo(target, target.clone().add(offset));
+    }
+
+    private flight?: InstanceType<typeof TWEEN.Tween>[];
+    private flyTo(
+        target: THREE.Vector3,
+        position: THREE.Vector3,
+        duration = 800,
+        near = true,
+    ) {
+        clampTo(position, ROAM.camera);
+        if (this.application.reducedMotion?.matches) duration = 0;
+        this.orbitControls.autoRotate = false;
+        this.flight?.forEach((tween) => tween.stop());
+        this.flight = (
+            [
+                [this.orbitControls.target, target],
+                [this.instance.position, position],
+            ] as const
+        ).map(([from, { x, y, z }]) =>
+            new TWEEN.Tween(from)
+                .to({ x, y, z }, duration)
+                .easing(TWEEN.Easing.Cubic.InOut)
+                .start(),
+        );
+        UIEventBus.dispatch('cameraNear', near);
+    }
+
+    /** Where a phone's visitor stands: before the desk, eyes on it. */
+    home(duration = 1200) {
+        this.flyTo(HOME.target.clone(), HOME.position.clone(), duration, false);
+    }
+
+    /** Straight before a picture on a wall or a stand, filling the screen. */
+    face(picture: THREE.Object3D, width: number, height: number) {
+        const target = picture.getWorldPosition(new THREE.Vector3());
+        const { aspect } = this.instance;
+        const half = aspect < 1 ? width / 2 : height / 2;
+        const away = new THREE.Vector3(0, 0, 1)
+            .transformDirection(picture.matrixWorld)
+            // The lens is 44 degrees across the shorter side (update()).
+            .setLength((1.15 * half) / Math.tan(THREE.MathUtils.degToRad(22)));
+        this.flyTo(target, away.add(target));
     }
 
     update() {
@@ -387,7 +437,9 @@ export default class Camera extends EventEmitter {
 
         const key = this.targetKeyframe || this.currentKeyframe;
         const base = this.freeCam
-            ? 55
+            ? phone()
+                ? 44 // as its picture
+                : 55
             : key === CameraKey.IDLE || key === CameraKey.LOADING
               ? 44
               : 35;

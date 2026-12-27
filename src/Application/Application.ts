@@ -69,6 +69,7 @@ export default class Application {
         this.renderer = new Renderer();
         // After the renderer: without WebGL it throws, and nothing downloads.
         this.resources = new Resources(sources);
+        this.renderer.rehearse();
         this.camera.createControls();
         this.world = new World();
 

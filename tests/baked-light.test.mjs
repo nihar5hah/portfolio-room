@@ -416,11 +416,13 @@ test('scans with different pictures share one shader; the rest keep theirs', () 
     const full = Array(5).fill(true);
     assert.deepEqual(scan({ normalMap: picture() }), full);
     assert.deepEqual(scan({ map: picture(), roughnessMap: picture() }), full);
-    // Glass, and plain colours, are other shaders whatever they carry.
-    assert.ok(
-        scan({ normalMap: picture(), transparent: true }).includes(false),
-    );
-    assert.ok(scan({ map: picture() }).includes(false));
+    assert.deepEqual(scan({ map: picture() }), full, 'and small plain things');
+    assert.deepEqual(scan({}), full);
+    // Clear ones share one too, which is another: three.js sees to that.
+    assert.deepEqual(scan({ map: picture(), transparent: true }), full);
+    // Folds and grooves are shaders of their own whatever they carry.
+    for (const own of [{ vertexColors: true }, { bumpMap: picture() }])
+        assert.ok(scan({ map: picture(), ...own }).includes(false));
 });
 
 test('16 bits of light come back from two channels, only for the room', () => {
@@ -539,4 +541,43 @@ test('the maps are redrawn only when a light really changes, and after a lost co
     baked.restore();
     baked.render(renderer);
     assert.equal(drawn, 6);
+});
+
+test('the shaders recorded for a first visit are the ones of today', () => {
+    // Else a visitor waits for them twice as long (Utils/Rehearsal.ts).
+    for (const [shape, plain] of [
+        ['phone', true],
+        ['high', false],
+    ]) {
+        const { lines, programs } = JSON.parse(
+            read(`static/room/shaders-${shape}.json`),
+        );
+        assert.ok(programs.length > 30 && programs.length < 45);
+        const known = new Set(lines);
+        for (const source of ['page', 'air', 'walls'])
+            for (const pictures of [
+                { map: new THREE.Texture(), normalMap: new THREE.Texture() },
+                source === 'walls' ? { normalMap: new THREE.Texture() } : {},
+            ]) {
+                const material = new THREE.MeshStandardMaterial(pictures);
+                const mesh = new THREE.Mesh(new THREE.BoxGeometry(), material);
+                const light = BakedLight.create(
+                    webgl2,
+                    atlas(),
+                    atlas(),
+                    plain,
+                );
+                if (source === 'walls') light.clouds(new THREE.Texture());
+                light.apply(mesh, source);
+                const { vertexShader, fragmentShader } = compile(mesh.material);
+                for (const line of `${vertexShader}\n${fragmentShader}`.split(
+                    '\n',
+                ))
+                    if (/baked|vBaked/.test(line))
+                        assert.ok(
+                            known.has(line),
+                            `scripts/record-shaders.js again (${shape}): ${line.trim()}`,
+                        );
+            }
+    }
 });

@@ -4,6 +4,11 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <meta name="theme-color" content="#102c49" />
+        <meta
+            name="theme-color"
+            content="#0e0b09"
+            media="(pointer: coarse) and (max-width: 700px)"
+        />
         <title>Nihar Shah — Product Engineer Intern at Confido Health</title>
         <meta
             name="description"
@@ -27,18 +32,26 @@
         <link rel="icon" href="/favicon.svg" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <!-- The loading screen's drawing, so it need not wait for the scripts.
-             The media queries are handheld() and its opposite (UI/blueprint.ts). -->
+             The media queries are phone(), the rest of handheld(), and its
+             opposite (UI/blueprint.ts). -->
+        <link
+            rel="preload"
+            as="image"
+            href="/room/cover.webp?v=<%= versions['room/cover.webp'] %>"
+            media="(pointer: coarse) and (max-width: 700px), (pointer: coarse) and (max-height: 500px)"
+            fetchpriority="high"
+        />
         <link
             rel="preload"
             as="image"
             href="/room/blueprint-small.webp?v=<%= versions['room/blueprint-small.webp'] %>"
-            media="(max-width: 767.98px), (pointer: coarse) and (hover: none)"
+            media="(max-width: 767.98px) and (pointer: fine), (max-width: 767.98px) and (pointer: none), (min-width: 700.02px) and (max-width: 767.98px) and (min-height: 500.02px) and (pointer: coarse), (min-width: 768px) and (min-height: 500.02px) and (pointer: coarse) and (hover: none)"
         />
         <link
             rel="preload"
             as="image"
             href="/room/blueprint.webp?v=<%= versions['room/blueprint.webp'] %>"
-            media="(min-width: 768px) and (hover: hover), (min-width: 768px) and (pointer: fine), (min-width: 768px) and (pointer: none)"
+            media="(min-width: 768px) and (min-height: 500.02px) and (hover: hover), (min-width: 768px) and (pointer: fine), (min-width: 768px) and (pointer: none)"
         />
         <!-- Vercel Web Analytics: anonymous page views, no cookies. No
              inline queue stub: the site sends no custom events, and the
@@ -84,6 +97,15 @@
     <body>
         <div id="css" inert></div>
         <div id="webgl"></div>
+        <!-- A phone's first sight: the room's picture, until the room is up
+             (PhoneScreen.tsx). An img without a source loads nothing. -->
+        <picture id="cover">
+            <source
+                media="(pointer: coarse) and (max-width: 700px), (pointer: coarse) and (max-height: 500px)"
+                srcset="/room/cover.webp?v=<%= versions['room/cover.webp'] %>"
+            />
+            <img alt="" decoding="sync" />
+        </picture>
         <div id="ui-interactive"></div>
         <!-- LoadingScreen's first frame, on screen before the scripts arrive.
              React replaces it; a test keeps the two the same. -->
@@ -99,6 +121,16 @@
                         <button class="bp-enter" disabled>Loading · 0%</button>
                         <a class="bp-plain" href="/desktop/">2D portfolio</a>
                     </div>
+                </div>
+            </main>
+            <main class="phone-screen">
+                <div class="phone-caption">
+                    <h1>Nihar Shah</h1>
+                    <p>Product Engineer Intern at Confido Health</p>
+                    <button class="phone-enter" disabled>
+                        <i></i><span>Loading my 3D room</span>
+                    </button>
+                    <a href="/desktop/">See the 2D portfolio</a>
                 </div>
             </main>
         </div>

@@ -10,6 +10,8 @@ import Cursor from './Cursor';
 import Hitboxes from './Hitboxes';
 import AudioManager from '../Audio/AudioManager';
 import Interactables from './Interactables';
+import Signs from './Signs';
+import { phone } from '../UI/blueprint';
 import RecordsReward from './Reward';
 import bus from '../UI/EventBus';
 import { weatherFeed } from '../Utils/weatherFeed';
@@ -70,6 +72,13 @@ export default class World {
         if (this.interactables && this.decor?.dog)
             this.interactables.add(this.decor.dog, () => ({
                 label: this.decor.petLabel(),
+                // Once he has been petted, for a moment, his chat.
+                ...(this.application.time.elapsed - this.decor.petted < 6000
+                    ? {
+                          sign: 'Chat with Begu',
+                          signRun: () => this.decor.openBegu(),
+                      }
+                    : { sign: 'Pet Begu' }),
                 run: () => this.decor.pet(),
                 instant: true,
             }));
@@ -119,9 +128,23 @@ export default class World {
         if (this.interactables && this.decor?.football)
             this.interactables.add(this.decor.football.group, () => ({
                 label: this.decor.kickLabel(),
+                sign: this.decor.football?.carried
+                    ? undefined
+                    : 'Kick the ball',
                 run: () => this.decor.kick(),
                 instant: true,
             }));
+        if (this.interactables && phone()) {
+            this.interactables.add(this.computerSetup.root, () => ({
+                label: 'Open my portfolio',
+                sign: 'Open my portfolio',
+                signOver: 260, // the lid is measured open
+                run: () => this.application.camera.trigger('enterMonitor'),
+            }));
+            const signs = new Signs(this.interactables.targets);
+            this.interactables.signs = signs;
+            bus.on('roomEntered', () => (signs.on = true));
+        }
         await breathe();
         const converted = new Set<THREE.Material>();
         this.scene.traverse((part) => {
@@ -151,11 +174,11 @@ export default class World {
         if (suitcase) mergeModel(suitcase, suitcase);
         this.batching = batchStatic(this.scene);
         // And the furniture that stands still, a ninth of the room at a
-        // time. The light's export (scripts) reads the pieces whole.
+        // time. The light's export (scripts) reads the pieces `?whole`.
         batchRoom(
             this.scene,
             { x: [-6000, 6000], z: [1000, 10000] },
-            !(window as { __app?: unknown }).__app,
+            !new URLSearchParams(location.search).has('whole'),
             (material) => this.environment.baked?.mixed(material),
         );
         const quality = this.application.quality;
@@ -247,6 +270,7 @@ export default class World {
         if (this.computerSetup) this.computerSetup.update();
         if (this.monitorScreen) this.monitorScreen.update();
         if (this.decor) this.decor.update();
+        this.interactables?.signs?.update();
         if (this.environment) this.environment.update();
         if (this.coffeeSteam) this.coffeeSteam.update();
         this.reward?.update(

@@ -3,15 +3,29 @@ import * as THREE from 'three';
 import type { LampSwitch } from './Environment';
 import Application from '../Application';
 import bus from '../UI/EventBus';
+import { phone } from '../UI/blueprint';
+import { LCD, PICTURE } from './DeskMonitor';
+import type Signs from './Signs';
 
 /** What a room object opens, and how it is described on hover. */
-type Action = {
+export type Action = {
     label: string;
+    /** What a tap does, said over the thing itself on a phone (Signs.ts). */
+    sign?: string;
+    /** How far over the thing's own place, where its size does not tell. */
+    signOver?: number;
+    /** What a tap on those words does, if not `run`. */
+    signRun?: () => void;
     run: () => void;
     /** As the finger lands, not as it lifts: for a game. */
     press?: () => void;
     /** Act on the first tap on touch screens too (petting Begu). */
     instant?: boolean;
+};
+
+export type Target = {
+    object: THREE.Object3D;
+    action: (o: THREE.Object3D) => Action;
 };
 
 /** Click one of these to switch it. The bed's two share a switch. */
@@ -47,10 +61,8 @@ export default class Interactables {
     pointer = new THREE.Vector2();
     /** Where the last successful hit test struck, in world space. */
     point = new THREE.Vector3();
-    targets: {
-        object: THREE.Object3D;
-        action: (o: THREE.Object3D) => Action;
-    }[] = [];
+    targets: Target[] = [];
+    signs: Signs | undefined;
     found = new Set<string>(savedRecords());
     sleeves = 0;
     sleeveAlbums = new Set<string>();
@@ -62,41 +74,65 @@ export default class Interactables {
         room.traverse((object) => {
             const name = object.name;
             if (name === 'Walnut record player')
-                this.add(object, () => ({
-                    label: 'Music',
-                    run: openApp('music'),
-                }));
+                this.add(object, () => {
+                    // A phone has no Mac to open its Music on.
+                    if (!phone())
+                        return { label: 'Music', run: openApp('music') };
+                    const { album } = this.app.world.audioManager;
+                    const text = album.audio.paused
+                        ? 'Play music'
+                        : 'Next song';
+                    return {
+                        label: text,
+                        sign: text,
+                        run: () =>
+                            album.audio.paused ? album.toggle() : album.next(),
+                    };
+                });
             else if (name === 'Bookshelf')
                 this.add(object, () => ({
                     label: 'Notes',
+                    sign: 'Read my notes',
                     run: openApp('showcase', '/notes'),
                 }));
             else if (name === 'Confido Health neon sign')
                 this.add(object, () => ({
                     label: 'Currently at Confido Health',
+                    sign: 'See where I work',
                     run: openApp('showcase', '/experience'),
                 }));
             else if (name.endsWith(' jersey frame'))
                 this.add(object, () => ({
                     label: 'GOAT',
+                    sign: 'Meet the GOAT',
                     run: () => bus.dispatch('openMessi', {}),
                 }));
             else if (name === 'Match night media wall')
                 this.add(object, () => ({
                     label: 'Match night',
+                    sign: 'Check the Barça score',
                     run: () => bus.dispatch('openTv', {}),
                 }));
             else if (name === 'Kreo monitor') {
                 const monitor = this.app.world.environment.deskMonitor;
                 this.add(object, () => ({
                     label: monitor.playing ? 'Jump' : 'Play Begu Run',
-                    run: () => monitor.start(),
-                    press: () => monitor.run?.jump(),
+                    sign: monitor.run ? undefined : 'Play Begu Run',
+                    run: () => {
+                        if (phone() && !monitor.playing) {
+                            const [w, h] = PICTURE;
+                            const { camera } = this.app;
+                            camera.face(object.getObjectByName(LCD)!, w, h);
+                        }
+                        monitor.start();
+                    },
+                    press: () => monitor.jump(),
                     instant: true,
                 }));
             } else if (name === 'Bed and walnut headboard')
                 this.add(object, () => ({
                     label: this.asleep ? 'Wake up' : 'Good night',
+                    sign: this.asleep ? 'Wake up' : 'Say good night',
                     run: () => this.toggleSleep(),
                 }));
             else if (
@@ -105,6 +141,7 @@ export default class Interactables {
             )
                 this.add(object, () => ({
                     label: 'PS5 · Penalty Shootout',
+                    sign: 'Take a penalty',
                     run: () => bus.dispatch('openPs5', {}),
                 }));
             else if (LAMPS[name]) {
@@ -249,6 +286,14 @@ export default class Interactables {
             if (event.pointerType === 'touch') {
                 touchStart = { x: event.clientX, y: event.clientY };
             }
+            // On a phone the whole screen is the button: the monitor is small.
+            const game = this.app.world?.environment?.deskMonitor;
+            if (
+                event.pointerType === 'touch' &&
+                game?.playing &&
+                !(event.target as Element)?.closest?.('button, a')
+            )
+                game.jump();
             const hit = this.hit(event);
             if (armed !== null && hit?.label !== armed) disarm();
             pressed = hit ? { x: event.clientX, y: event.clientY, hit } : null;
@@ -309,6 +354,8 @@ export default class Interactables {
             (event.target as Element)?.closest?.('.room-interface, button, a')
         )
             return null;
+        const sign = this.signs?.at(event.clientX, event.clientY);
+        if (sign) return sign;
         this.pointer.set(
             (event.clientX / innerWidth) * 2 - 1,
             (-event.clientY / innerHeight) * 2 + 1,
@@ -323,7 +370,12 @@ export default class Interactables {
         this.point.copy(first.point);
         for (let o: THREE.Object3D | null = first.object; o; o = o.parent) {
             const target = this.targets.find((t) => t.object === o);
-            if (target) return target.action(target.object);
+            if (target) {
+                const action = target.action(target.object);
+                // Already told what a tap does: no need to ask twice.
+                if (this.signs?.shows(target.object)) action.instant = true;
+                return action;
+            }
         }
         return null;
     }

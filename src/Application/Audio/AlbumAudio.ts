@@ -100,12 +100,13 @@ export default class AlbumAudio {
                 this.sleepPaused = false;
             }
         });
-        bus.on('loadingScreenDone', () => {
+        bus.on('loadingScreenDone', ({ quiet } = {}) => {
             this.entered = true;
             // Enter is the visitor's gesture; don't attempt playback behind the lock screen.
+            // A phone's room opens by itself: `quiet`, until its button is pressed.
             // With data saver on, sound waits until they ask for it.
             // `?debug` enters by itself, often in a tab nobody is looking at.
-            if (!savesData() && !(DEBUGGING && inDebug()))
+            if (!quiet && !savesData() && !(DEBUGGING && inDebug()))
                 bus.dispatch('muteToggle', false);
         });
         void this.load();

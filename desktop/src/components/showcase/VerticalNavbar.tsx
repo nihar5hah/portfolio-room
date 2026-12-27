@@ -16,6 +16,10 @@ export default function VerticalNavbar() {
                     Nihar Shah<small>Bengaluru, India</small>
                 </span>
             </NavLink>
+            {/* Phones only: there is no menu bar to leave by. */}
+            <a className="nav-room" href="/">
+                The room
+            </a>
             <div className="nav-links">
                 {(
                     [

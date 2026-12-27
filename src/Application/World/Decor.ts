@@ -398,7 +398,11 @@ export default class Decor {
     }
 
     /** Clicking Begu pets him. */
+    /** When he was last petted (ms of the room's clock). */
+    petted = -Infinity;
+
     pet() {
+        this.petted = this.app.time.elapsed;
         const result = this.husky.pet(
             this.app.camera.instance.position,
             this.app.reducedMotion.matches,

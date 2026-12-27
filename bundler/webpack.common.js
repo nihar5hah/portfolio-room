@@ -25,7 +25,7 @@ function assetVersions() {
             if (entry.isDirectory()) {
                 if (entry.name !== 'thumbs') walk(rel);
             } else if (
-                /\.(glb|jpe?g|webp|png|svg)$/.test(entry.name) &&
+                /\.(glb|jpe?g|webp|png|svg|json)$/.test(entry.name) &&
                 !SOURCE_ONLY.test(rel)
             )
                 versions[rel] = crypto

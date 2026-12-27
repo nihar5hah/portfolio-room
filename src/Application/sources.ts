@@ -42,6 +42,7 @@ const sources: Resource[] = [
         type: 'texture',
         path: 'room/light-room.webp',
         optional: true,
+        half: true,
     },
     {
         name: 'lightThings',
@@ -57,6 +58,7 @@ const sources: Resource[] = [
             path: `room/view-${name}.webp`,
             optional: true,
             half: name !== 'clouds',
+            later: true,
         }),
     ),
     {
@@ -98,6 +100,8 @@ const sources: Resource[] = [
             type: 'texture',
             path: `room/materials/${name}.webp`,
             optional: true,
+            // Spines and leaves: a phone never comes close enough.
+            far: /^(books|foliage-color)/.test(name),
             // The others are 512 px already, or fine as they are.
             small: /^(books|walnut-color|boards|oak-color|foliage-color)/.test(
                 name,

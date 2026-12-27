@@ -97,14 +97,25 @@ export default class Resources extends EventEmitter {
     startLoading() {
         this.lazySources ??= new Map();
         this.wanted ??= new Set();
+        const { tier, device } = this.application?.quality ?? {};
+        const low = tier === 'low';
+        // Phones have neither the pixels nor the memory, nor the time.
+        const phone = !!device?.touch && device.screen < 700;
         // Load each source
         for (const source of this.sources) {
-            if (source.type === 'texture' && source.lazy) {
+            if (
+                source.type === 'texture' &&
+                (source.lazy || (source.later && phone))
+            ) {
                 // Materials keep this exact object; its image is swapped in later.
                 const placeholder = new THREE.Texture(this.swatch());
                 placeholder.encoding = THREE.sRGBEncoding;
                 placeholder.needsUpdate = true;
-                this.lazySources.set(source.name, source);
+                this.lazySources.set(source.name, {
+                    ...source,
+                    path: pathFor(source, low, phone),
+                });
+                if (!source.lazy) this.wanted.add(source.name);
                 this.sourceLoaded(source, placeholder);
             } else if (source.type === 'gltfModel') {
                 this.request(
@@ -134,20 +145,10 @@ export default class Resources extends EventEmitter {
                     },
                 );
             } else if (source.type === 'texture') {
-                const { tier, device } = this.application?.quality ?? {};
-                const low = tier === 'low';
-                // Phones too: they have neither the pixels nor the memory.
-                const half =
-                    source.half &&
-                    (low || (!!device?.touch && device.screen < 700));
                 this.request(
                     this.loaders.textureLoader,
                     source,
-                    source.small && low
-                        ? source.path.replace('.webp', '-512.webp')
-                        : half
-                          ? source.path.replace('.webp', '-half.webp')
-                          : source.path,
+                    pathFor(source, low, phone),
                     (file) => {
                         file.encoding = THREE.sRGBEncoding;
                         this.sourceLoaded(source, file);
@@ -277,6 +278,17 @@ export default class Resources extends EventEmitter {
         }
     }
 }
+
+/** The full picture, or the smaller one a small device asks for. */
+const pathFor = (source: TextureResource, low: boolean, phone: boolean) =>
+    source.path.replace(
+        '.webp',
+        source.small && (low || (phone && source.far))
+            ? '-512.webp'
+            : source.half && (low || phone)
+              ? '-half.webp'
+              : '.webp',
+    );
 
 /**
  * Chrome keeps every model's pictures decoded in memory (78 MB) beside the

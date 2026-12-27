@@ -429,6 +429,7 @@ function application(parts = {}) {
                     if (part === 'Renderer') {
                         if (parts.webgl === false) throw new Error('no WebGL');
                         this.ready = true;
+                        this.rehearse = () => undefined;
                         this.update = () => calls.push(['draw']);
                     }
                 }
@@ -640,7 +641,12 @@ test('finishes that share their pictures are one draw, each in its own colour', 
         1,
     );
     const [batch] = scene.children.filter((mesh) => mesh.userData.whole);
-    assert.deepEqual(lit, [batch.material], 'and it gets the room’s light');
+    assert.equal(lit[0], batch.material, 'and it gets the room’s light');
+    // The odd one out is mixed where it stands: no shader of its own.
+    const alone = scene.children.find((mesh) => mesh.material.map === map);
+    assert.equal(alone.material, lit[1]);
+    assert.ok(alone.material.userData.mixed && alone.material.normalMap);
+    assert.equal(alone.geometry.attributes.finish.getX(0), 102);
     const { color, finish: own, uv } = batch.geometry.attributes;
     assert.equal(uv, undefined, 'no picture, no place in it');
     const at = (i) => [color.getX(i), color.getZ(i), own.getX(i), own.getY(i)];
@@ -819,6 +825,7 @@ test('every shader is asked for at once, none is waited for, and a lost or broke
             },
         },
         instance: {
+            resetState() {},
             shadowMap: {},
             info: { programs },
             properties,

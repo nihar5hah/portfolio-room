@@ -682,9 +682,12 @@ export default class BakedLight {
             mesh.renderOrder = 0.5;
         const dress = (raw: THREE.Material) => {
             if (!(raw instanceof THREE.MeshStandardMaterial)) return raw;
+            // Grooves and tufts too fine for a phone, each a shader more.
+            if (this.plain) raw.bumpMap = null;
             const material =
-                source === 'air' && !(mesh as THREE.SkinnedMesh).isSkinnedMesh
-                    ? alike(raw, mesh)
+                (source === 'air' || (source === 'floor' && !varnish)) &&
+                !(mesh as THREE.SkinnedMesh).isSkinnedMesh
+                    ? alike(raw, mesh, this.plain)
                     : raw;
             const key = `${material.uuid}|${source}|${varnish}`;
             let lit = this.dressed.get(key);
@@ -944,17 +947,22 @@ const ONES = [255, 255, 255, 255];
 let blanks: Record<string, THREE.Texture> | undefined;
 
 /**
- * Scans come with every mix of pictures, and each mix is another shader for a
- * first visitor to wait for. With blanks for what they lack, the solid ones
- * all share one.
+ * Scans and small things come with every mix of pictures, and each mix is
+ * another shader for a first visitor to wait for. With blanks for what they
+ * lack, the solid ones all share one, and the clear ones another. Lamps and
+ * the furniture (Utils/StaticBatch.ts mixes it) have their own.
  */
-function alike(material: THREE.MeshStandardMaterial, mesh: THREE.Mesh) {
-    const { normalMap, roughnessMap, metalnessMap, bumpMap } = material;
+function alike(
+    material: THREE.MeshStandardMaterial,
+    mesh: THREE.Mesh,
+    phone: boolean,
+) {
+    // A vase's far side, seen down its neck: not on a phone.
+    if (phone && !material.alphaTest) material.side = THREE.FrontSide;
     if (
-        !(normalMap || roughnessMap || metalnessMap) ||
-        bumpMap ||
+        material.bumpMap ||
         material.vertexColors ||
-        material.transparent ||
+        material.userData.finish ||
         material.alphaTest ||
         material.side !== THREE.FrontSide
     )

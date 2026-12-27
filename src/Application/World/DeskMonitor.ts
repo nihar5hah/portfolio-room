@@ -1,5 +1,12 @@
 import * as THREE from 'three';
+import { METRE } from './Layout';
 import { codeScreen } from './Prints';
+
+const touch = () => matchMedia('(pointer: coarse)').matches;
+
+/** The picture on it: its name, and its size in the room. */
+export const LCD = 'Picture on the Kreo monitor';
+export const PICTURE = [0.776 * METRE, 0.4368 * METRE] as const;
 
 /** The game's screen, in its own pixels, and where the ground is. */
 const [W, H, GROUND] = [320, 180, 150];
@@ -161,8 +168,18 @@ function paint(ctx: CanvasRenderingContext2D, run: BeguRun, best: number) {
     ctx.font = '700 11px Menlo, Consolas, monospace';
     ctx.fillText(`${metres} m`, 10, 18);
     if (best) ctx.fillText(`best ${best} m`, 10, 32);
-    if (!over && distance < 260) ctx.fillText('click or space: jump', 92, 70);
-    if (over) ctx.fillText('Bonk. Click to run again.', 78, 70);
+    if (!over && distance < 260)
+        ctx.fillText(
+            touch() ? 'tap to jump' : 'click or space: jump',
+            touch() ? 120 : 92,
+            70,
+        );
+    if (over)
+        ctx.fillText(
+            `Bonk. ${touch() ? 'Tap' : 'Click'} to run again.`,
+            78,
+            70,
+        );
 }
 
 /**
@@ -200,9 +217,24 @@ export default class DeskMonitor {
         return !!this.run && !this.run.over;
     }
 
+    /**
+     * Whoever plays has the keyboard. The page on the Mac may still hold it,
+     * and would scroll at every jump.
+     */
+    private takeKeys() {
+        const holder = document.activeElement as HTMLElement | null;
+        if (holder?.tagName === 'IFRAME') holder.blur();
+    }
+
+    jump() {
+        this.takeKeys();
+        this.run?.jump();
+    }
+
     start() {
         // Not by the jump that came a moment too late.
         if (this.playing || (this.run && this.rest < 0.5)) return;
+        this.takeKeys();
         this.run = new BeguRun();
         this.rest = 0;
         this.material.map = this.game;

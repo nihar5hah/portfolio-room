@@ -149,7 +149,8 @@ export const STILL = 1;
  * and lacquer in one go, every dye of wool in another. `light` hands such a
  * mixed material the room's light. A phone pays for every draw. The pieces
  * stay where they are for clicks, sight lines and names, on a layer no camera
- * draws. `lines`: where the room is cut into parts, or a look at the bed
+ * draws. What moves, or stands alone, is mixed in place: two shaders fewer
+ * for every one of these a first visitor waits for. `lines`: where the room is cut into parts, or a look at the bed
  * would draw the whole of it. `spare`: let go of what only drawing needed.
  */
 export function batchRoom(
@@ -160,6 +161,14 @@ export function batchRoom(
 ) {
     root.updateMatrixWorld(true);
     const groups = new Map<string, THREE.Mesh[]>();
+    const alone: THREE.Mesh[] = [];
+    const made = new Map<string, Finish>();
+    /** One material for all that share pictures, wherever they are. */
+    const mixture = (mesh: THREE.Mesh) => {
+        const key = kindOf(mesh.material as Finish);
+        if (!made.has(key)) made.set(key, mix(mesh.material as Finish, light));
+        return made.get(key)!;
+    };
     const centre = new THREE.Vector3();
     const visit = (object: THREE.Object3D, inherited: boolean) => {
         if (!object.visible) return;
@@ -183,14 +192,18 @@ export function batchRoom(
             const list = groups.get(key);
             if (list) list.push(mesh);
             else groups.set(key, [mesh]);
-        }
+        } else if (mesh.isMesh && eligible(mesh, true, false, true))
+            alone.push(mesh);
         for (const child of object.children) visit(child, still);
     };
     visit(root, false);
     let saved = 0;
     for (const meshes of groups.values()) {
-        if (meshes.length < 2) continue;
-        const mixed = meshes.some((m) => m.material !== meshes[0].material);
+        if (meshes.length < 2) {
+            alone.push(...meshes);
+            continue;
+        }
+        const mixed = (meshes[0].material as Finish).userData.finish;
         const parts = meshes.map((mesh) => {
             const part = mixed ? finished(mesh) : mesh.geometry.clone();
             part.clearGroups();
@@ -203,7 +216,7 @@ export function batchRoom(
         const [first] = meshes;
         const batch = new THREE.Mesh(
             geometry,
-            mixed ? mix(first.material as Finish, light) : first.material,
+            mixed ? mixture(first) : first.material,
         );
         batch.castShadow = first.castShadow;
         batch.receiveShadow = first.receiveShadow;
@@ -214,6 +227,8 @@ export function batchRoom(
         root.add(batch);
         for (const mesh of meshes) {
             mesh.layers.set(STILL);
+            // Or its old one is still compiled, for nothing.
+            mesh.material = batch.material;
             if (!spare) continue;
             const { index, attributes, boundingBox, boundingSphere } =
                 mesh.geometry;
@@ -224,6 +239,14 @@ export function batchRoom(
             mesh.geometry.boundingSphere = boundingSphere;
         }
         saved += meshes.length - 1;
+    }
+    for (const mesh of alone) {
+        if (!(mesh.material as Finish).userData.finish) continue;
+        const { boundingBox, boundingSphere } = mesh.geometry;
+        mesh.geometry = finished(mesh);
+        mesh.geometry.boundingBox = boundingBox;
+        mesh.geometry.boundingSphere = boundingSphere;
+        mesh.material = mixture(mesh);
     }
     return saved;
 }
@@ -265,6 +288,9 @@ function finished(mesh: THREE.Mesh) {
     return part;
 }
 
+/** A picture of no relief at all, for a finish that has none of its own. */
+let flat: THREE.DataTexture | undefined;
+
 /** One material for all of them: it takes what `finished` put in the mesh. */
 function mix(first: Finish, light?: (material: Finish) => void) {
     const material = first.clone();
@@ -273,6 +299,17 @@ function mix(first: Finish, light?: (material: Finish) => void) {
     material.roughness = material.metalness = 1;
     material.normalScale.set(4, -4);
     material.vertexColors = true;
+    if (material.map && !material.normalMap) {
+        if (!flat) {
+            flat = new THREE.DataTexture(
+                new Uint8Array([128, 128, 255, 255]),
+                1,
+                1,
+            );
+            flat.needsUpdate = true;
+        }
+        material.normalMap = flat;
+    }
     material.userData = { ...first.userData, mixed: true };
     material.onBeforeCompile = (shader) => {
         shader.vertexShader = shader.vertexShader
@@ -355,13 +392,17 @@ function eligible(
     return true;
 }
 
+/** What finishes must have in common to be mixed. */
+const kindOf = ({ map, normalMap, roughnessMap, side, userData }: Finish) =>
+    [map, normalMap, roughnessMap].map((t) => t?.uuid).join() +
+    side +
+    userData.baked;
+
 /** What can be drawn together; `mixing`: finishes that share pictures too. */
 function keyOf(mesh: THREE.Mesh, mixing = false) {
     const material = mesh.material as THREE.Material;
     const geometry = mesh.geometry;
-    const { baked } = material.userData;
     const finish = mixing && material.userData.finish;
-    const { map, normalMap, roughnessMap, side } = material as Finish;
     const attributes = (finish ? read(mesh) : Object.keys(geometry.attributes))
         .sort()
         .map((name) => {
@@ -370,11 +411,7 @@ function keyOf(mesh: THREE.Mesh, mixing = false) {
         })
         .join(',');
     return [
-        finish
-            ? [map, normalMap, roughnessMap].map((t) => t?.uuid).join() +
-              side +
-              baked
-            : material.uuid,
+        finish ? kindOf(material as Finish) : material.uuid,
         mesh.castShadow,
         mesh.receiveShadow,
         mesh.renderOrder,

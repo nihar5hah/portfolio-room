@@ -213,13 +213,20 @@ test('the built page preloads the very drawing the loading screen will ask for',
         href: tag.match(/href="([^"]+)"/)[1],
         media: tag.match(/media="([^"]+)"/)[1],
     }));
-    assert.equal(links.length, 2);
+    assert.equal(links.length, 3);
     const assetUrl = load(
         'src/Application/Utils/assetUrl.ts',
         {},
         { __ASSET_VERSIONS__: versions() },
     );
-    for (const width of [390, 767, 768, 1440])
+    for (const [width, height] of [
+        [390, 844],
+        [844, 390],
+        [744, 1133],
+        [767, 900],
+        [768, 1024],
+        [1440, 900],
+    ])
         for (const pointer of ['coarse', 'fine', 'none'])
             for (const hover of ['hover', 'none']) {
                 const matches = (query) =>
@@ -232,6 +239,10 @@ test('the built page preloads the very drawing the loading screen will ask for',
                                 return width >= parseFloat(value);
                             if (name === 'max-width')
                                 return width <= parseFloat(value);
+                            if (name === 'min-height')
+                                return height >= parseFloat(value);
+                            if (name === 'max-height')
+                                return height <= parseFloat(value);
                             return value === { pointer, hover }[name];
                         }),
                     );
@@ -258,6 +269,7 @@ test('the warm-up uploads real images, not placeholders still waiting for theirs
         },
         './Application': { default: class {} },
         './UI/EventBus': { default: { on() {} } },
+        './Utils/Rehearsal': {},
     });
     const image = (width) => ({ width, height: width });
     const real = new THREE.Texture(image(512));

@@ -12,7 +12,9 @@ export function initialTheme(): Theme {
         // Storage blocked: follow the system setting.
     }
     if (saved === 'light' || saved === 'dark') return saved;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches
+    // A phone comes here straight from the dark room.
+    return window.matchMedia('(prefers-color-scheme: dark), (max-width: 700px)')
+        .matches
         ? 'dark'
         : 'light';
 }

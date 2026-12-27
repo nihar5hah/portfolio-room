@@ -140,14 +140,19 @@ test('Look Around keeps every orbit and zoom inside the walls, floor and ceiling
     ).outputText;
     const exports = {};
     const busHandlers = {};
+    const sent = {};
     new Function('require', 'exports', compiled)((name) => {
         if (name === 'three') return THREE;
         if (name.includes('OrbitControls')) return { OrbitControls };
         if (name.endsWith('/Layout')) return layout;
         if (name.endsWith('/EventBus'))
             return {
-                default: { on: (event, fn) => (busHandlers[event] = fn) },
+                default: {
+                    on: (event, fn) => (busHandlers[event] = fn),
+                    dispatch: (event, detail) => (sent[event] = detail),
+                },
             };
+        if (name.endsWith('/blueprint')) return { phone: () => true };
         if (name.startsWith('.')) return { default: class {} };
         return require(name);
     }, exports);
@@ -254,6 +259,27 @@ test('Look Around keeps every orbit and zoom inside the walls, floor and ceiling
         camera.instance.position.distanceTo(camera.orbitControls.target) < 5400,
         'and comes in close to them',
     );
+    assert.equal(sent.cameraNear, true, 'a phone offers the way back');
+    // Straight before the desk monitor's picture, all of it on the screen.
+    const picture = new THREE.Mesh(new THREE.PlaneGeometry(2560, 1440));
+    picture.position.set(2040, 774, -5300);
+    picture.rotation.y = -0.38;
+    picture.updateMatrixWorld(true);
+    camera.instance.aspect = 0.56;
+    camera.face(picture, 2560, 1440);
+    for (let frame = 0; frame < 3; frame++) camera.update();
+    camera.instance.updateMatrixWorld(true);
+    const [left, right] = [-1280, 1280].map(
+        (x) =>
+            new THREE.Vector3(x, 0, 0)
+                .applyMatrix4(picture.matrixWorld)
+                .project(camera.instance).x,
+    );
+    assert.ok(left > -1 && left < -0.8 && right < 1 && right > 0.8);
+    camera.home();
+    for (let frame = 0; frame < 3; frame++) camera.update();
+    assert.equal(sent.cameraNear, false, 'home again');
+    camera.instance.aspect = 16 / 9;
     // Arrow keys walk around, except behind the TV or the PS5.
     let onKey;
     camera.orbitControls.listenToKeyEvents({

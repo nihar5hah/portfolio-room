@@ -7,11 +7,11 @@ const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 
-function load(Application = {}) {
+function load(Application = {}, component = 'LoadingScreen') {
     const exports = {};
     const source = fs.readFileSync(
         new URL(
-            '../src/Application/UI/components/LoadingScreen.tsx',
+            `../src/Application/UI/components/${component}.tsx`,
             import.meta.url,
         ),
         'utf8',
@@ -162,4 +162,36 @@ test('a phone opens the desktop full screen, upright or on its side; tablets and
     assert.ok(matches(852, 393, true), 'on its side');
     assert.ok(!matches(744, 1133, true), 'iPad mini');
     assert.ok(!matches(1280, 480, false), 'a flat window with a mouse');
+});
+
+test('a phone’s first frame is whole without any script: a picture, a name and a way in', () => {
+    const { default: PhoneScreen } = load(
+        class {
+            resources = {};
+        },
+        'PhoneScreen',
+    );
+    const page = fs.readFileSync(
+        new URL('../src/index.html', import.meta.url),
+        'utf8',
+    );
+    const plain = (html) =>
+        html
+            .replace(/ (data-\w+|style)="[^"]*"/g, '')
+            .replaceAll(' /', '/')
+            .replaceAll('=""', '')
+            .replace(/\s+/g, ' ')
+            .replace(/ ?([<>]) ?/g, '$1');
+    const [, still] = page.match(
+        /(<main class="phone-screen">[\s\S]*?<\/main>)/,
+    );
+    assert.equal(
+        plain(still),
+        plain(renderToStaticMarkup(React.createElement(PhoneScreen))),
+    );
+    assert.match(still, /<a href="\/desktop\/">/, 'the work, at once');
+    assert.match(still, /disabled>[\s\S]*Loading my 3D room/);
+    assert.match(page, /<picture id="cover">[\s\S]*?cover\.webp/);
+    const cover = new URL('../static/room/cover.webp', import.meta.url);
+    assert.ok(fs.statSync(cover).size < 80_000, 'it is what a phone waits for');
 });

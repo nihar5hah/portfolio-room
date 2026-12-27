@@ -43,6 +43,14 @@ export default function Home() {
                     All {data.projects.length} projects
                 </Link>
             </section>
+            {/* Phones only, in place of the dock. */}
+            <button
+                type="button"
+                className="home-begu"
+                onClick={() => window.dispatchEvent(new Event('openBegu'))}
+            >
+                Questions? Ask Begu, my dog.
+            </button>
         </article>
     );
 }
