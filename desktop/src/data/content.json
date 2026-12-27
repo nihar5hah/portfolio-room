@@ -2,6 +2,16 @@
     "projects": [
         {
             "id": "patchcage",
+            "story": [
+                {
+                    "id": "measuring-guardrails",
+                    "label": "Research story"
+                },
+                {
+                    "id": "fake-fix",
+                    "label": "Sandbox story"
+                }
+            ],
             "name": "PatchCage",
             "year": "2026",
             "role": "Solo, college project",
@@ -44,6 +54,7 @@
         },
         {
             "id": "t3-swap",
+            "story": "strangers-code",
             "name": "T3 Swap",
             "year": "2026",
             "role": "Solo",
@@ -69,6 +80,7 @@
         },
         {
             "id": "farside",
+            "story": "seven-days",
             "name": "Farside",
             "year": "2026",
             "role": "Solo",
@@ -152,6 +164,7 @@
         },
         {
             "id": "loopmedic",
+            "story": "booked-twice",
             "name": "LoopMedic",
             "year": "2026",
             "role": "Solo",
@@ -160,7 +173,7 @@
             "result": "In a 120-run test, blind retries double-booked four times. LoopMedic never did.",
             "problem": "Sometimes a booking goes through but the reply is lost. The agent can’t tell, tries again, and books the same appointment twice.",
             "work": "LoopMedic writes a ledger entry in the same database transaction as the booking. When a call times out it checks the ledger and tells the agent what really happened.",
-            "outcome": "Each policy got 40 runs on one model. LoopMedic finished every task. So did an agent that never retried, though LoopMedic used about 17% fewer tokens than that agent. It was a small test with made-up bookings, and the public code stops just before it.",
+            "outcome": "Each policy got 40 runs on one model. LoopMedic finished every task. So did the agent when it was left alone, though LoopMedic used about 17% fewer tokens. It was a small test with made-up bookings, and the public code stops just before it.",
             "highlights": [
                 "20 scenarios, three retry policies, two runs each",
                 "Reacts only to what the agent itself can see, so the comparison is fair",

@@ -55,3 +55,22 @@ test('PatchCage leads as an in-progress jailbreak/guardrail harness with ARTEX',
         ['/projects/patchcage-ui.webp', '/projects/patchcage-cli.webp'],
     );
 });
+
+test('every story a project or the 30-second page points to is there', () => {
+    const { projects } = JSON.parse(read('desktop/src/data/content.json'));
+    const notes = JSON.parse(read('desktop/src/data/notes.json'));
+    const linked = [
+        ...projects.flatMap((p) =>
+            Array.isArray(p.story) ? p.story.map((s) => s.id) : (p.story ?? []),
+        ),
+        ...[
+            ...read('static/work/index.html').matchAll(/#\/notes\/([\w-]+)/g),
+        ].map((m) => m[1]),
+    ];
+    assert.equal(linked.length, 10);
+    for (const id of linked)
+        assert.ok(
+            notes.some((n) => n.id === id),
+            id,
+        );
+});

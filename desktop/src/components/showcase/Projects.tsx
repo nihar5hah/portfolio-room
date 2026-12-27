@@ -46,6 +46,22 @@ function ProjectDetail({ project: p }: { project: Project }) {
                         Source
                     </a>
                 )}
+                {'story' in p &&
+                    (Array.isArray(p.story) ? (
+                        p.story.map((s) => (
+                            <Link
+                                key={s.id}
+                                className="text-link"
+                                to={'/notes/' + s.id}
+                            >
+                                {s.label}
+                            </Link>
+                        ))
+                    ) : (
+                        <Link className="text-link" to={'/notes/' + p.story}>
+                            Read the story
+                        </Link>
+                    ))}
                 {!demo && !github && (
                     <Link className="text-link" to="/contact">
                         Ask me about this project
