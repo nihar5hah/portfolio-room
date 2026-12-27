@@ -1237,6 +1237,28 @@ img {
     border: 1px solid var(--mac-hairline);
     border-radius: 10px;
 }
+.project-shots {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px;
+    margin: 0 0 24px;
+}
+.project-shots figure {
+    margin: 0;
+}
+.project-shots img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--mac-hairline);
+    border-radius: 10px;
+    background: #141414;
+}
+.project-shots figcaption {
+    margin-top: 8px;
+    color: var(--mac-secondary, #6e6e73);
+    font-size: 12px;
+}
 .project-highlights {
     max-width: 640px;
     margin: 24px 0 0;

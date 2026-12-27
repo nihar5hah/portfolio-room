@@ -20,9 +20,9 @@ export default function About() {
                 the goal and the rules, send weak work back, and often have a
                 second model try to break it before it ships. A lot of what I
                 make is about checking AI instead of trusting it:{' '}
-                <Link to="/projects/patchcage">PatchCage</Link> runs every check
-                itself, <Link to="/projects/loopmedic">LoopMedic</Link> reads
-                the record before it retries, and in{' '}
+                <Link to="/projects/patchcage">PatchCage</Link> tests what AI
+                models refuse, <Link to="/projects/loopmedic">LoopMedic</Link>{' '}
+                reads the record before it retries, and in{' '}
                 <Link to="/projects/t3-swap">T3 Swap</Link> the job that reads
                 strangers’ text can’t change anything.
             </p>

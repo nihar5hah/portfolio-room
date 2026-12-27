@@ -173,6 +173,10 @@ export default function LoadingScreen() {
             </div>
             <div className="bp-shade" aria-hidden="true" />
             <div className="bp-controls">
+                <p className="bp-job">
+                    Nihar Shah, Product Engineer Intern at Confido Health,
+                    working on AI agents and how they’re evaluated.
+                </p>
                 <p className="bp-note" role={failed ? 'alert' : undefined}>
                     {failed
                         ? 'The room didn’t load. Check your connection and try again.'
@@ -200,6 +204,9 @@ export default function LoadingScreen() {
                             {drawn && <span aria-hidden="true">→</span>}
                         </button>
                     )}
+                    <a className="bp-plain" href="/work/">
+                        My work in 30 seconds
+                    </a>
                     <a className="bp-plain" href="/desktop/">
                         2D portfolio
                     </a>

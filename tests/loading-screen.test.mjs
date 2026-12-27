@@ -189,7 +189,7 @@ test('a phone’s first frame is whole without any script: a picture, a name and
         plain(still),
         plain(renderToStaticMarkup(React.createElement(PhoneScreen))),
     );
-    assert.match(still, /<a href="\/desktop\/">/, 'the work, at once');
+    assert.match(still, /<a href="\/work\/">/, 'the work, at once');
     assert.match(still, /disabled>[\s\S]*Loading my 3D room/);
     assert.match(page, /<picture id="cover">[\s\S]*?cover\.webp/);
     const cover = new URL('../static/room/cover.webp', import.meta.url);

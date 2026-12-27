@@ -53,6 +53,23 @@ function ProjectDetail({ project: p }: { project: Project }) {
                 )}
             </div>
             {p.image && <ProjectImage project={p} />}
+            {'screenshots' in p && p.screenshots && (
+                <div className="project-shots">
+                    {p.screenshots.map((s) => (
+                        <figure key={s.src}>
+                            <img
+                                src={s.src}
+                                alt={s.alt}
+                                width={1120}
+                                height={640}
+                                loading="lazy"
+                                decoding="async"
+                            />
+                            <figcaption>{s.caption}</figcaption>
+                        </figure>
+                    ))}
+                </div>
+            )}
             {sections.map(([title, text]) => (
                 <section key={title}>
                     <h2>{title}</h2>

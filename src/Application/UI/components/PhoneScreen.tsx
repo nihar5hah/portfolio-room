@@ -132,7 +132,7 @@ export default function PhoneScreen() {
                               : 'Loading my 3D room'}
                     </span>
                 </button>
-                <a href="/desktop/">See the 2D portfolio</a>
+                <a href="/work/">See my work in 30 seconds</a>
             </div>
         </main>
     );

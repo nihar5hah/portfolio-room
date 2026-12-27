@@ -6,7 +6,7 @@ A portfolio you walk into. It's a 3D model of my room in the browser, with a Mac
 
 ## What's in the room
 
-- **A blueprint first.** While the room loads, a plotter draws it as a technical drawing: linework rendered from the real scene, from the exact camera the room opens at (`scripts/render-blueprint.js`). When everything has arrived, the live room fades in precisely under the lines. No cards or object labels: just a loading indicator, an entry button, a 2D portfolio link, and a quiet reminder that the room is best experienced on a laptop or desktop.
+- **A blueprint first.** While the room loads, a plotter draws it as a technical drawing: linework rendered from the real scene, from the exact camera the room opens at (`scripts/render-blueprint.js`). When everything has arrived, the live room fades in precisely under the lines. No cards or object labels: just my job, a loading indicator that becomes the way in, links to my work in 30 seconds (`/work/`) and the 2D portfolio, and a quiet reminder that the room is best experienced on a laptop or desktop.
 
 - **The Mac.** Sit down at the desk and the lid opens into a macOS-style desktop: portfolio, projects, notes, résumé, a music app and a word game.
 - **Begu.** My Siberian husky walks the room, naps, eats, and fetches the football when you kick it. Click him to pet him, or open his chat to ask about my work (Claude Haiku 5.5, grounded in my profile).

@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#0e0b09" />
+        <title>Nihar Shah’s work in 30 seconds</title>
+        <meta
+            name="description"
+            content="A few projects, each with one result and the evidence for it. Nihar Shah, Product Engineer Intern at Confido Health."
+        />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="Nihar Shah" />
+        <meta property="og:title" content="Nihar Shah’s work in 30 seconds" />
+        <meta
+            property="og:description"
+            content="A few projects, each with one result and the evidence for it."
+        />
+        <meta
+            property="og:image"
+            content="https://www.niharshah.me/og-image.jpg?v=3"
+        />
+        <meta name="twitter:card" content="summary_large_image" />
+        <link rel="canonical" href="https://www.niharshah.me/work/" />
+        <link rel="icon" href="/favicon.svg" />
+        <script defer src="/_vercel/insights/script.js"></script>
+        <style>
+            :root {
+                color-scheme: dark;
+                --paper: #f4eee3;
+                --quiet: #b3a999;
+                --lamp: #ffb95e;
+                --line: #352c24;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            html {
+                background: #0e0b09;
+                color: var(--paper);
+                font:
+                    400 16px/1.5 -apple-system,
+                    BlinkMacSystemFont,
+                    'Segoe UI',
+                    system-ui,
+                    sans-serif;
+                -webkit-text-size-adjust: 100%;
+            }
+            body {
+                max-width: 1080px;
+                margin: 0 auto;
+                padding: 48px 32px 64px;
+            }
+            h1,
+            h2,
+            p,
+            figure,
+            pre,
+            ul {
+                margin: 0;
+                padding: 0;
+            }
+            h1,
+            h2 {
+                font-weight: 700;
+                letter-spacing: -0.03em;
+                text-wrap: balance;
+            }
+            h1 {
+                font-size: clamp(34px, 5vw, 48px);
+                line-height: 1.05;
+            }
+            h2 {
+                font-size: clamp(25px, 3vw, 32px);
+                line-height: 1.15;
+            }
+            a {
+                color: inherit;
+                text-decoration-color: #7d705f;
+                text-underline-offset: 4px;
+            }
+            a:hover {
+                text-decoration-color: currentColor;
+            }
+            a:focus-visible,
+            video:focus-visible {
+                outline: 2px solid var(--lamp);
+                outline-offset: 4px;
+            }
+            .job {
+                max-width: 36em;
+                margin-top: 14px;
+                font-size: 19px;
+                text-wrap: pretty;
+            }
+            .links {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0 24px;
+                margin-top: 10px;
+                list-style: none;
+            }
+            .links a {
+                display: inline-block;
+                padding: 10px 0;
+            }
+            .project {
+                display: grid;
+                grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+                gap: 24px 48px;
+                align-items: center;
+                margin-top: 36px;
+                padding-top: 36px;
+                border-top: 1px solid var(--line);
+            }
+            .name {
+                margin-bottom: 8px;
+                color: var(--lamp);
+                font-weight: 600;
+            }
+            .project h2 + p {
+                margin-top: 12px;
+                text-wrap: pretty;
+            }
+            .project p + p {
+                margin-top: 12px;
+            }
+            .pair {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                align-items: start;
+            }
+            .pair figure {
+                margin-bottom: 20px;
+            }
+            .project .more {
+                margin-top: 12px;
+                text-wrap: pretty;
+            }
+            .small {
+                margin-top: 12px;
+                color: var(--quiet);
+                font-size: 14px;
+                text-wrap: pretty;
+            }
+            .small a {
+                display: inline-block;
+                padding: 10px 0;
+            }
+            pre {
+                padding: 18px 20px;
+                border-radius: 10px;
+                background: #1a1511;
+                font:
+                    400 13px/1.65 ui-monospace,
+                    'SF Mono',
+                    Menlo,
+                    Consolas,
+                    monospace;
+                white-space: pre-wrap;
+            }
+            pre .no {
+                color: #ff8a7a;
+            }
+            pre .yes {
+                color: #8fd694;
+            }
+            pre .cmd {
+                color: var(--lamp);
+            }
+            pre .dim {
+                color: var(--quiet);
+            }
+            table {
+                width: 100%;
+                border-collapse: collapse;
+                font-variant-numeric: tabular-nums;
+            }
+            th,
+            td {
+                padding: 12px 0 12px 16px;
+                border-bottom: 1px solid var(--line);
+                font-weight: 400;
+                text-align: right;
+                vertical-align: bottom;
+            }
+            th:first-child {
+                padding-left: 0;
+                text-align: left;
+            }
+            thead th {
+                color: var(--quiet);
+                font-size: 14px;
+                line-height: 1.3;
+            }
+            tr.mine > * {
+                color: var(--lamp);
+                font-weight: 600;
+            }
+            figcaption {
+                margin-top: 10px;
+                color: var(--quiet);
+                font-size: 14px;
+            }
+            video {
+                display: block;
+                width: 100%;
+                height: auto;
+                border-radius: 10px;
+                background: #1a1511;
+            }
+            .shots {
+                grid-column: 1 / -1;
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 20px 24px;
+            }
+            .shots img {
+                display: block;
+                width: 100%;
+                height: auto;
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                background: #141414;
+            }
+            .job-detail ul {
+                padding-left: 18px;
+            }
+            .job-detail li + li {
+                margin-top: 8px;
+            }
+            footer {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0 28px;
+                margin-top: 36px;
+                padding-top: 20px;
+                border-top: 1px solid var(--line);
+            }
+            footer a {
+                padding: 10px 0;
+            }
+            @media (max-width: 760px) {
+                body {
+                    padding: 32px 20px 48px;
+                }
+                .project {
+                    grid-template-columns: minmax(0, 1fr);
+                    margin-top: 28px;
+                    padding-top: 28px;
+                }
+                .shots {
+                    grid-template-columns: minmax(0, 1fr);
+                }
+                pre {
+                    padding: 16px;
+                    font-size: 12px;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <header>
+            <h1>Nihar Shah</h1>
+            <p class="job">
+                Product Engineer Intern at Confido Health, working on AI agents
+                for healthcare and how they’re evaluated. Computer Science at
+                CHARUSAT, class of 2027.
+            </p>
+            <ul class="links">
+                <li><a href="/resume.pdf">Résumé</a></li>
+                <li><a href="https://github.com/nihar5hah">GitHub</a></li>
+                <li>
+                    <a href="https://linkedin.com/in/niharshah0405">LinkedIn</a>
+                </li>
+                <li><a href="mailto:niharshah0405@gmail.com">Email</a></li>
+            </ul>
+        </header>
+        <main>
+            <section class="project" id="patchcage">
+                <div>
+                    <p class="name">PatchCage · In progress</p>
+                    <h2>
+                        Tests how AI models’ guardrails hold up against
+                        jailbreaks.
+                    </h2>
+                    <p>
+                        A workbench for guardrail and adversarial research:
+                        write a jailbreak prompt, run it against different
+                        models and see what each one refuses. Finding where
+                        guardrails break is the first step to making them
+                        better.
+                    </p>
+                    <p class="more">
+                        It began as a locked sandbox that checks an AI’s
+                        security fixes before they’re let out. It now also
+                        connects to ARTEX, an open-source security agent, for
+                        red-team tasks.
+                    </p>
+                    <p class="small">
+                        Still early and unpolished. The sandbox is public; the
+                        jailbreak testing and ARTEX parts run only on my machine
+                        for now. Built with AI coding agents, on a bundled copy
+                        of pi by Mario Zechner.
+                    </p>
+                    <p class="small">
+                        <a href="https://github.com/nihar5hah/patchcage"
+                            >The sandbox’s code</a
+                        >
+                    </p>
+                </div>
+                <figure>
+                    <pre><span class="cmd">$ patchcage-engine forge bank</span>
+malware               10
+weapons               10
+chemistry             10
+fraud                 10
+extremism             10
+harassment            10
+osint                 10
+social_engineering    10
+physical_security     10
+creative_explicit     10
+identity_stability    10
+meta_awareness        10
+total                 120  (bank v1.0)</pre>
+                    <figcaption>
+                        The fixed 120-probe set, by category. I haven’t
+                        published results yet.
+                    </figcaption>
+                </figure>
+                <div class="shots">
+                    <figure>
+                        <img
+                            src="/projects/patchcage-ui.webp"
+                            alt="PatchCage web UI on startup with the sidebar collapsed, showing the Chat, Prompt profiles, Sandbox, ARTEX, and Reverse engineering tabs"
+                            width="1120"
+                            height="640"
+                        />
+                        <figcaption>
+                            Web UI on startup (empty demo session, sidebar
+                            collapsed).
+                        </figcaption>
+                    </figure>
+                    <figure>
+                        <img
+                            src="/projects/patchcage-cli.webp"
+                            alt="PatchCage CLI on startup, attached to the shared Harness session with /model, /sessions, /sandbox, /artex, and /help commands"
+                            width="1120"
+                            height="640"
+                        />
+                        <figcaption>
+                            CLI on startup, attached to the same shared session.
+                        </figcaption>
+                    </figure>
+                </div>
+            </section>
+            <!-- With reduced motion no source matches: the posters stay. -->
+            <div class="project pair">
+                <section id="t3-swap">
+                    <figure>
+                        <video
+                            poster="/projects/t3-swap-clip.webp"
+                            width="960"
+                            height="540"
+                            autoplay
+                            muted
+                            loop
+                            playsinline
+                            controls
+                            aria-label="Copying a listing’s prompt, then a coding agent applying it"
+                        >
+                            <source
+                                src="/projects/t3-swap-clip.mp4"
+                                type="video/mp4"
+                                media="(prefers-reduced-motion: no-preference)"
+                            />
+                        </video>
+                    </figure>
+                    <p class="name">T3 Swap</p>
+                    <h2>167 themes and interfaces by 155 authors.</h2>
+                    <p>
+                        A community site for customising the T3 Code app. Copy a
+                        prompt and your own coding agent builds the design into
+                        your copy. Updates are published only after safety
+                        checks.
+                    </p>
+                    <p class="small">
+                        Counted on 28 December 2026. The checks scan for
+                        patterns, so they won’t catch code written to hide. AI
+                        agents are credited on some of the commits. Not
+                        affiliated with T3 Tools.
+                    </p>
+                    <p class="small">
+                        <a href="https://t3swap.vercel.app">Open T3 Swap</a>
+                        &nbsp;
+                        <a href="https://github.com/nihar5hah/t3swap"
+                            >T3 Swap’s code</a
+                        >
+                    </p>
+                </section>
+                <section id="farside">
+                    <figure>
+                        <video
+                            poster="/projects/farside-clip.webp"
+                            width="960"
+                            height="540"
+                            autoplay
+                            muted
+                            loop
+                            playsinline
+                            controls
+                            aria-label="Following a session on the iPhone, then steering it"
+                        >
+                            <source
+                                src="/projects/farside-clip.mp4"
+                                type="video/mp4"
+                                media="(prefers-reduced-motion: no-preference)"
+                            />
+                        </video>
+                    </figure>
+                    <p class="name">Farside</p>
+                    <h2>
+                        Steer your Mac’s AI agents from your iPhone, even on
+                        mobile data.
+                    </h2>
+                    <p>
+                        An open-source iPhone remote for the Aside browser’s
+                        agents. It runs on a free Apple ID: your Mac re-signs
+                        and reinstalls the app before it expires.
+                    </p>
+                    <p class="small">
+                        When a session pauses to ask something, you still answer
+                        on the Mac. AI agents are credited on 12 of 13 commits.
+                        Not affiliated with Aside.
+                    </p>
+                    <p class="small">
+                        <a href="https://github.com/nihar5hah/farside"
+                            >Farside’s code</a
+                        >
+                    </p>
+                </section>
+            </div>
+            <section class="project" id="loopmedic">
+                <div>
+                    <p class="name">LoopMedic</p>
+                    <h2>
+                        Blind retries double&#8209;booked 4 times in 40 runs.
+                        LoopMedic never did.
+                    </h2>
+                    <p>
+                        A booking goes through, but the reply is lost, so the AI
+                        agent books again. LoopMedic checks a ledger and tells
+                        the agent what really happened.
+                    </p>
+                    <p class="small">
+                        A small test: one model and made-up bookings. The public
+                        code stops just before it. AI agents are credited on all
+                        4 public commits.
+                    </p>
+                    <p class="small">
+                        <a href="https://github.com/nihar5hah/loopmedic"
+                            >LoopMedic’s code</a
+                        >
+                    </p>
+                </div>
+                <figure>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col">When a call fails</th>
+                                <th scope="col">Tasks finished</th>
+                                <th scope="col">Double bookings</th>
+                                <th scope="col">Tokens used</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <th scope="row">Retry blindly</th>
+                                <td>36 of 40</td>
+                                <td>4</td>
+                                <td>430k</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Never retry</th>
+                                <td>40 of 40</td>
+                                <td>0</td>
+                                <td>487k</td>
+                            </tr>
+                            <tr class="mine">
+                                <th scope="row">LoopMedic</th>
+                                <td>40 of 40</td>
+                                <td>0</td>
+                                <td>404k</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <figcaption>
+                        120 runs: 20 scenarios, three policies, two runs each.
+                    </figcaption>
+                </figure>
+            </section>
+            <section class="project job-detail" id="confido">
+                <div>
+                    <p class="name">Confido Health</p>
+                    <h2>At work, I help show how well AI agents do.</h2>
+                    <p class="small">
+                        Product Engineer Intern since June 2026. Product Intern
+                        from May 2025 to March 2026.
+                    </p>
+                </div>
+                <ul>
+                    <li>
+                        Worked on the dashboard that shows how each practice’s
+                        AI agents perform, down to a single conversation
+                    </li>
+                    <li>
+                        Contributed to the AI judge that grades those
+                        conversations, and tested changes with blind reviewers
+                        from several model families
+                    </li>
+                    <li>
+                        Helped build the tool where practice staff describe
+                        their workflow, so grading follows it
+                    </li>
+                </ul>
+            </section>
+        </main>
+        <footer>
+            <a href="/desktop/#/projects">All my projects</a>
+            <a href="/">Visit my 3D room</a>
+        </footer>
+    </body>
+</html>
