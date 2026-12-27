@@ -35,7 +35,7 @@
                 {
                     "src": "/projects/patchcage-cli.webp",
                     "alt": "PatchCage CLI on startup, attached to the shared Harness session with /model, /sessions, /sandbox, /artex, and /help commands",
-                    "caption": "CLI on startup, attached to the same shared session."
+                    "caption": "CLI on startup, attached to the same shared session. Local links trimmed."
                 }
             ],
             "links": {
@@ -49,7 +49,7 @@
             "role": "Solo",
             "featured": true,
             "summary": "A community site for sharing custom interfaces for the T3 Code app. Copy a listing’s prompt and your own coding agent builds it into your copy.",
-            "result": "31 listings from 29 authors twelve days after launch (23 December 2026).",
+            "result": "167 themes and interfaces by 155 authors (28 December 2026).",
             "problem": "Listings are other people’s code, and authors wanted new versions to appear without asking me. Following their branch blindly would let anyone slip something harmful into a prompt that other people’s agents run.",
             "work": "Every listing is pinned to exact commits. A script moves one forward by itself only when the new code stays inside the interface and adds no network calls or dependencies. Two rounds of adversarial review broke my first version, once by hiding a commit inside a git merge, and each hole was closed with a test.",
             "outcome": "Submissions, updates and replies to issues now run without me. An AI looks at whatever the script holds back, but it can’t write anything, and a second one has to agree before anything is published. The script is still a pattern scan, so it won’t catch code written to hide, and the README says so.",
