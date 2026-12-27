@@ -3,7 +3,6 @@ import Application from '../../Application';
 import bus from '../EventBus';
 import { ALBUMS, AlbumState } from '../../Audio/AlbumAudio';
 import TvView from './TvView';
-import Goat from './Goat';
 import Ps5View from './Ps5View';
 import assetUrl from '../../Utils/assetUrl';
 import { phone } from '../blueprint';
@@ -104,7 +103,6 @@ export default function InterfaceUI() {
                 </>
             )}
             <TvView />
-            <Goat />
             <Ps5View />
             {reward > 0 && (
                 <p className="records-reward" role="status">

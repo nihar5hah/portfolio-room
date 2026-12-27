@@ -147,7 +147,6 @@ Visitors are inside a 3D model of Nihar's room. What they can do:
 - A record hunt: eleven album sleeves are hidden around the room. Clicking one plays its album. Finding all of them unlocks a gold record and the Graduation Bear.
 - Match night: the TV shows FC Barcelona's live match board, and the PS5 has a penalty shootout game.
 - A Confido Health neon sign hangs above the TV. Hovering it shows "Currently at Confido Health", and clicking it opens his Experience page.
-- The framed Messi shirts say GOAT when you click them.
 - The lighting follows the time in Bengaluru (the afternoon sun falls through the window onto the floor, and turns amber before sunset), and the window shows live Bengaluru weather, with rain and thunder.
 - The bookshelf opens his Notes, for example "Building This Room".
 - The room is best on a laptop or desktop. On phones, the portfolio opens full-size.

@@ -13,7 +13,6 @@ A portfolio you walk into. It's a 3D model of my room in the browser, with a Mac
 - **A record hunt.** Eleven album sleeves are hidden around the room; clicking one plays its album. Find them all to unlock a gold record and the Graduation Bear, whose shutter shades light up when you click him.
 - **Match night.** The TV shows FC Barcelona's live match board from ESPN data, and the PS5 has a penalty shootout.
 - **Bangalore outside.** The lighting follows Bangalore time, with path-traced light on everything in the room ([docs/LIGHTING.md](docs/LIGHTING.md)), the window shows live weather with rain and thunder, and a wall clock keeps time. Try `?time=21:00`.
-- **Messi.** The framed shirts say GOAT. Click one.
 
 | At the desk | The lounge |
 | --- | --- |

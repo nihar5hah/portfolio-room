@@ -101,12 +101,6 @@ export default class Interactables {
                     sign: 'See where I work',
                     run: openApp('showcase', '/experience'),
                 }));
-            else if (name.endsWith(' jersey frame'))
-                this.add(object, () => ({
-                    label: 'GOAT',
-                    sign: 'Meet the GOAT',
-                    run: () => bus.dispatch('openMessi', {}),
-                }));
             else if (name === 'Match night media wall')
                 this.add(object, () => ({
                     label: 'Match night',
