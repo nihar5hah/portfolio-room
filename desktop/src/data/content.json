@@ -53,6 +53,30 @@
             }
         },
         {
+            "id": "t3lood",
+            "name": "T3lood",
+            "year": "2026",
+            "role": "Solo, directing AI agents",
+            "featured": true,
+            "summary": "T3 Code’s server, rewritten from TypeScript to the Blood language. The original web client runs on it unchanged.",
+            "result": "Starts 4.7 times faster and uses 7.4 times less memory at rest.",
+            "problem": "AI agents can write a rewrite this big. The hard part is knowing that it still does the same thing.",
+            "work": "AI agents wrote nearly all of it, about 230,000 lines with its tests. I directed them, with the original as the specification. A lab runs both servers side by side, sends each the same request, and compares every answer, every stored event and every request that goes out. The speed test was written down before the first comparison, and the raw results are public.",
+            "outcome": "On an M4 Pro Mac it starts in 136 ms instead of 638, and rests at 36 MB of memory instead of 267. AI answers take as long as before, and most clicks already felt quick on the original. It is early: there is no Windows version, and Codex was only tested against a stand-in.",
+            "highlights": [
+                "571 tests, and 86 forced crashes without losing an accepted message",
+                "Uses the same protocol and database, so you can go back to the original",
+                "The launch animation is a Blood program too",
+                "Unofficial. Derived from T3 Code (MIT) and not affiliated with T3 Tools"
+            ],
+            "technologies": ["Blood", "Node.js", "C", "SQLite"],
+            "image": "/projects/t3lood.webp",
+            "imageAlt": "The word BLOOD in glowing red letters over its own reflection, under the words Rewritten in",
+            "links": {
+                "github": "https://github.com/nihar5hah/t3lood"
+            }
+        },
+        {
             "id": "t3-swap",
             "story": "strangers-code",
             "name": "T3 Swap",

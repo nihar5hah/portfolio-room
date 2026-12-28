@@ -87,9 +87,10 @@ Location: Ahmedabad, India
 ## CURRENTLY BUILDING
 
 1. **PatchCage**: a workbench for testing how AI models’ guardrails hold up against jailbreaks, for guardrail and adversarial research, so weak spots can be found and fixed. It began as a sandbox that checks AI-written security fixes, and it connects to ARTEX, an open-source security agent, for red-team tasks. Early and unpolished: only the sandbox is public, and no probe results are published yet
-2. **T3 Swap**: launched on 11 December 2026 and updated regularly since
-3. **Farside**: its fourth release came out on 22 December 2026
-4. **This portfolio room**: in December 2026 it got traced lighting, a real wood floor and a rewritten portfolio
+2. **T3lood**: T3 Code's server rewritten from TypeScript to the Blood language by AI agents Nihar directed, and checked against the original answer by answer. Published on 28 December 2026. It starts 4.7 times faster and uses 7.4 times less memory at rest. Unofficial and early: no Windows version
+3. **T3 Swap**: launched on 11 December 2026 and updated regularly since
+4. **Farside**: its fourth release came out on 22 December 2026
+5. **This portfolio room**: in December 2026 it got traced lighting, a real wood floor and a rewritten portfolio
 
 All alongside his Product Engineer internship at Confido Health and his final year at CHARUSAT.
 

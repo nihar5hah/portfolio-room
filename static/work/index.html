@@ -192,6 +192,10 @@
                 font-size: 14px;
                 line-height: 1.3;
             }
+            video + table {
+                margin-top: 12px;
+            }
+            td.best,
             tr.mine > * {
                 color: var(--lamp);
                 font-weight: 600;
@@ -361,6 +365,87 @@ total                 120  (bank v1.0)</pre>
                     </figure>
                 </div>
             </section>
+
+            <section class="project" id="t3lood">
+                <div>
+                    <p class="name">T3lood</p>
+                    <h2>
+                        T3 Code’s server, rewritten in Blood. Starts 4.7 times
+                        faster.
+                    </h2>
+                    <p>
+                        AI agents wrote nearly all of it. My job was directing
+                        them and proving it still works: a lab sends the
+                        original and the rewrite the same requests and compares
+                        every answer.
+                    </p>
+                    <p class="small">
+                        Measured on one M4 Pro Mac, with the raw data in the
+                        repository. AI answers take as long as before, and there
+                        is no Windows version. Unofficial, and not affiliated
+                        with T3 Tools.
+                    </p>
+                    <p class="small">
+                        <a href="https://github.com/nihar5hah/t3lood"
+                            >T3lood’s code</a
+                        >
+                        &nbsp;
+                        <a href="https://github.com/nihar5hah/t3lood#numbers"
+                            >How it was measured</a
+                        >
+                    </p>
+                </div>
+                <figure>
+                    <video
+                        poster="/projects/t3lood-clip.webp"
+                        width="960"
+                        height="540"
+                        autoplay
+                        muted
+                        loop
+                        playsinline
+                        controls
+                        aria-label="The original server’s numbers, then the rewrite’s: start time, memory and requests a second"
+                    >
+                        <source
+                            src="/projects/t3lood-clip.mp4"
+                            type="video/mp4"
+                            media="(prefers-reduced-motion: no-preference)"
+                        />
+                    </video>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Median</th>
+                                <th scope="col">Original</th>
+                                <th scope="col">T3lood</th>
+                                <th scope="col">Better by</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <th scope="row">Time to start</th>
+                                <td>638 ms</td>
+                                <td class="best">136 ms</td>
+                                <td>4.7×</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Memory at rest</th>
+                                <td>267 MB</td>
+                                <td class="best">36 MB</td>
+                                <td>7.4×</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Requests a second</th>
+                                <td>8,246</td>
+                                <td class="best">68,698</td>
+                                <td>8.3×</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </figure>
+            </section>
+
             <!-- With reduced motion no source matches: the posters stay. -->
             <div class="project pair">
                 <section id="t3-swap">

@@ -224,6 +224,7 @@ test('both pages describe Nihar the same way without JavaScript', () => {
         );
         assert.doesNotMatch(text, /building agentic|Applied AI/i, file);
         for (const id of [
+            't3lood',
             't3-swap',
             'farside',
             'kalexam',
@@ -325,7 +326,7 @@ test('readable resume preview stays paired with the downloadable PDF', () => {
     // The page as the PDF has it, and every link where it is in the PDF.
     assert.match(preview, /<img src="\/resume-page\.svg"/);
     assert.ok(fs.existsSync(path.join(root, 'static/resume-page.svg')));
-    assert.equal(preview.match(/<a /g).length, 9);
+    assert.equal(preview.match(/<a /g).length, 10);
     const content = (html) =>
         decodeHTML(
             html

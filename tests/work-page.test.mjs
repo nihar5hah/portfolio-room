@@ -23,7 +23,12 @@ test('the 30-second page needs no scripts, and everything it points to exists', 
 test('PatchCage leads as an in-progress jailbreak/guardrail harness with ARTEX', () => {
     const page = read('static/work/index.html');
     const patchcage = page.indexOf('id="patchcage"');
-    for (const later of ['id="t3-swap"', 'id="farside"', 'id="loopmedic"']) {
+    for (const later of [
+        'id="t3lood"',
+        'id="t3-swap"',
+        'id="farside"',
+        'id="loopmedic"',
+    ]) {
         assert.ok(patchcage !== -1 && page.indexOf(later) > patchcage, later);
     }
     const section = page.slice(

@@ -12,6 +12,7 @@ const SIZES: Record<string, [width: number, height: number]> = {
     '/projects/patchcage.webp': [1440, 949],
     '/projects/room.webp': [1440, 900],
     '/projects/t3-swap.webp': [1280, 800],
+    '/projects/t3lood.webp': [1440, 810],
 };
 export function ProjectImage({
     project,
