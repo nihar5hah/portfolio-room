@@ -379,7 +379,12 @@ export default class MonitorScreen extends EventEmitter {
         this.update();
     }
     update() {
-        const computer = this.application.world.computerSetup;
+        const { computerSetup: computer, intoMac } = this.application.world;
+        // A phone has a picture there, and goes to the page itself.
+        if (intoMac) {
+            this.cutout.visible = this.object.visible = false;
+            return;
+        }
         computer.screenAnchor.matrixWorld.decompose(
             this.object.position,
             this.object.quaternion,

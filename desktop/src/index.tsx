@@ -7,6 +7,15 @@ import { BRIDGED_EVENTS, createInputBridge } from './inputBridge';
 
 // Before first paint, so a dark-mode visitor never sees a light flash.
 applyTheme(initialTheme());
+// Straight out of the Mac in the room (World/IntoMac.ts): nothing jumps.
+try {
+    if (sessionStorage.getItem('nihar-from-mac')) {
+        sessionStorage.removeItem('nihar-from-mac');
+        document.documentElement.dataset.arrived = '';
+    }
+} catch {
+    // Storage blocked: the page is simply there.
+}
 // The original room listens to input from its physical CSS3D monitor.
 if (window.parent !== window) {
     // Inside the room this page is drawn on a 3D-transformed laptop screen;

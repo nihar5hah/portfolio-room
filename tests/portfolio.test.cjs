@@ -377,3 +377,27 @@ test('sidebar icons stay visible in dark mode and the laptop screen avoids blur 
         /if \(window\.parent !== window\) \{[\s\S]*?dataset\.embedded = 'room'/,
     );
 });
+
+test('“The room” goes back out through the Mac, however many pages in; else it opens the room', (t) => {
+    const {
+        backToRoom,
+    } = require('../desktop/src/components/showcase/VerticalNavbar.tsx');
+    const went = [];
+    const { document: before, history: past } = globalThis;
+    t.after(() => {
+        globalThis.document = before;
+        globalThis.history = past;
+    });
+    const dataset = {};
+    globalThis.document = { documentElement: { dataset } };
+    globalThis.history = { go: (n) => went.push(n), state: { idx: 2 } };
+    let stopped = 0;
+    const event = { preventDefault: () => stopped++ };
+    backToRoom(event);
+    assert.deepEqual([went, stopped], [[], 0], 'the link itself');
+    dataset.arrived = '';
+    backToRoom(event);
+    history.state = null;
+    backToRoom(event);
+    assert.deepEqual([went, stopped], [[-3, -1], 2]);
+});

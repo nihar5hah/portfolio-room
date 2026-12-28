@@ -11,6 +11,7 @@ import Hitboxes from './Hitboxes';
 import AudioManager from '../Audio/AudioManager';
 import Interactables from './Interactables';
 import Signs from './Signs';
+import IntoMac from './IntoMac';
 import { phone } from '../UI/blueprint';
 import RecordsReward from './Reward';
 import Finale, { BEATS } from './Finale';
@@ -38,6 +39,8 @@ export default class World {
     interactables: Interactables;
     reward: RecordsReward;
     finale: Finale | undefined;
+    /** Phones only. */
+    intoMac: IntoMac | undefined;
 
     constructor() {
         this.application = new Application();
@@ -165,6 +168,7 @@ export default class World {
                 signOver: 260, // the lid is measured open
                 run: () => this.application.camera.trigger('enterMonitor'),
             }));
+            this.intoMac = new IntoMac();
             const signs = new Signs(this.interactables.targets);
             this.interactables.signs = signs;
             bus.on('roomEntered', () => (signs.on = true));
@@ -302,6 +306,7 @@ export default class World {
     update() {
         // Nothing moves in a room that is still being built.
         if (!this.application.renderer.ready) return;
+        this.intoMac?.update(this.application.time.delta / 1000);
         if (this.computerSetup) this.computerSetup.update();
         if (this.monitorScreen) this.monitorScreen.update();
         if (this.decor) this.decor.update();

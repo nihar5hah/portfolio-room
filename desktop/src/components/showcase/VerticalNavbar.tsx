@@ -8,6 +8,16 @@ const symbols: Record<string, string> = {
     credits: 'M5 3h11l3 4v14H5z M9 11h6 M9 15h6',
     mail: 'M3 5h18v14H3z M3 5l9 8 9-8',
 };
+/**
+ * In through the Mac (the room's World/IntoMac.ts), out the same way: the
+ * browser still has that room, and need not build it again. The router
+ * numbers its own pages from 0, so that is one step before them.
+ */
+export function backToRoom(event: Pick<React.MouseEvent, 'preventDefault'>) {
+    if (!('arrived' in document.documentElement.dataset)) return;
+    event.preventDefault();
+    history.go(-1 - (history.state?.idx ?? 0));
+}
 export default function VerticalNavbar() {
     return (
         <nav className="portfolio-nav" aria-label="Portfolio">
@@ -17,7 +27,7 @@ export default function VerticalNavbar() {
                 </span>
             </NavLink>
             {/* Phones only: there is no menu bar to leave by. */}
-            <a className="nav-room" href="/">
+            <a className="nav-room" href="/" onClick={backToRoom}>
                 The room
             </a>
             <div className="nav-links">

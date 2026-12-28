@@ -471,6 +471,50 @@ body {
     background: #ffb95e;
     box-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
 }
+/* The Mac's window, growing into the page it becomes (World/IntoMac.ts). */
+#mac-window {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    visibility: hidden;
+    opacity: 0;
+    transform: scale(0.34);
+    border-radius: 34px;
+    pointer-events: none;
+    transition:
+        transform 0.5s cubic-bezier(0.3, 0.6, 0.2, 1),
+        border-radius 0.5s ease-in,
+        opacity 0.16s ease,
+        visibility 0s linear 0.5s;
+}
+#mac-window[data-open] {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    border-radius: 0;
+    transition-delay: 0s;
+}
+#mac-window i {
+    position: absolute;
+    top: 30px;
+    left: 30px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #ff5f57;
+    transition: opacity 0.3s ease 0.12s;
+}
+#mac-window i:nth-child(2) {
+    left: 68px;
+    background: #febc2e;
+}
+#mac-window i:nth-child(3) {
+    left: 106px;
+    background: #28c840;
+}
+#mac-window[data-open] i {
+    opacity: 0;
+}
 .phone-sound {
     position: absolute;
     top: calc(10px + env(safe-area-inset-top));

@@ -2488,3 +2488,14 @@ html[data-embedded][data-theme='dark'] .os-dock {
         text-align: left;
     }
 }
+
+/* Come into through the Mac in the room, whose window this has just been. */
+html[data-arrived] .os-window {
+    animation: arrive 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+@keyframes arrive {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+}

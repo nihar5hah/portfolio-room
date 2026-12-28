@@ -52,6 +52,7 @@ export default function PhoneScreen() {
                 setSong(state?.title ?? ''),
             ),
             bus.on('roomCovered', (how) => setCovered(!!how)),
+            bus.on('intoMac', setCovered),
         ];
         if (app.renderer?.ready) wake();
         else {

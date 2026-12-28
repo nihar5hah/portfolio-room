@@ -212,7 +212,10 @@ export default class Computer {
     update() {
         const camera = this.app.camera;
         const target = camera.targetKeyframe || camera.currentKeyframe;
-        const open = target === 'monitor' || target === 'desk';
+        const open =
+            target === 'monitor' ||
+            target === 'desk' ||
+            !!this.app.world?.intoMac?.lid;
         if (open && this.neverOpened) this.opened();
         if (this.glow) {
             // Breathes like a sleeping Mac's light; steady for reduced motion.

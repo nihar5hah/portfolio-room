@@ -178,9 +178,10 @@ export default class Camera extends EventEmitter {
     setMonitorListeners() {
         this.on('enterMonitor', (app?: string, route?: string) => {
             if (tooSmallForMac()) {
-                location.assign(
-                    `/desktop/${app ? `?app=${app}` : ''}${route ? `#${route}` : ''}`,
-                );
+                const url = `/desktop/${app ? `?app=${app}` : ''}${route ? `#${route}` : ''}`;
+                // A phone goes in through the Mac, if it can (IntoMac.ts).
+                if (!this.application.world?.intoMac?.open(url))
+                    location.assign(url);
                 return;
             }
             // Not loaded yet: it opens with the app in its address instead.
