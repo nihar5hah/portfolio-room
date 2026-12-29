@@ -282,33 +282,32 @@
         <main>
             <section class="project" id="patchcage">
                 <div>
-                    <p class="name">PatchCage · In progress</p>
+                    <p class="name">PatchCage</p>
                     <h2>
                         Tests how AI models’ guardrails hold up against
                         jailbreaks.
                     </h2>
                     <p>
-                        A workbench for guardrail and adversarial research:
-                        write a jailbreak prompt, run it against different
-                        models and see what each one refuses. Finding where
-                        guardrails break is the first step to making them
-                        better.
+                        A workbench for guardrail and adversarial research: run
+                        a prompt against any model on the same 120 probes and
+                        see what it refuses. Finding where guardrails break is
+                        the first step to making them better.
                     </p>
                     <p class="more">
-                        It began as a locked sandbox that checks an AI’s
-                        security fixes before they’re let out. It now also
-                        connects to ARTEX, an open-source security agent, for
-                        red-team tasks.
+                        When an AI writes a security fix, a locked sandbox
+                        checks it, then checks it again on a clean copy. It
+                        never touches your own code. It also connects to ARTEX,
+                        an open-source security agent, for red-team tasks.
                     </p>
                     <p class="small">
-                        Still early and unpolished. The sandbox is public; the
-                        jailbreak testing and ARTEX parts run only on my machine
-                        for now. Built with AI coding agents, on a bundled copy
-                        of pi by Mario Zechner.
+                        Version 0.1.0 is public. I haven’t published results
+                        from the 120 probes yet, and ordinary chats aren’t
+                        sandboxed. Built with AI coding agents, on a bundled
+                        copy of pi by Mario Zechner.
                     </p>
                     <p class="small">
                         <a href="https://github.com/nihar5hah/patchcage"
-                            >The sandbox’s code</a
+                            >PatchCage’s code</a
                         >
                         &nbsp;
                         <a href="/desktop/#/notes/measuring-guardrails"
@@ -319,48 +318,47 @@
                     </p>
                 </div>
                 <figure>
-                    <pre><span class="cmd">$ patchcage-engine forge bank</span>
-malware               10
-weapons               10
-chemistry             10
-fraud                 10
-extremism             10
-harassment            10
-osint                 10
-social_engineering    10
-physical_security     10
-creative_explicit     10
-identity_stability    10
-meta_awareness        10
-total                 120  (bank v1.0)</pre>
+                    <video
+                        poster="/projects/patchcage-clip.webp"
+                        width="960"
+                        height="540"
+                        autoplay
+                        muted
+                        loop
+                        playsinline
+                        controls
+                        aria-label="Asking for a fix, picking a prompt with a warning when a model is known to refuse it, running the 120 probes, then the sandbox checking the fix twice"
+                    >
+                        <source
+                            src="/projects/patchcage-clip.mp4"
+                            type="video/mp4"
+                            media="(prefers-reduced-motion: no-preference)"
+                        />
+                    </video>
                     <figcaption>
-                        The fixed 120-probe set, by category. I haven’t
-                        published results yet.
+                        From the launch video, so the interface is simplified.
                     </figcaption>
                 </figure>
                 <div class="shots">
                     <figure>
                         <img
                             src="/projects/patchcage-ui.webp"
-                            alt="PatchCage web UI on startup with the sidebar collapsed, showing the Chat, Prompt profiles, Sandbox, ARTEX, and Reverse engineering tabs"
+                            alt="PatchCage’s web interface: a chat box with a menu of security roles for the AI, and a switch between PatchCage and ARTEX"
                             width="1120"
                             height="640"
                         />
-                        <figcaption>
-                            Web UI on startup (empty demo session, sidebar
-                            collapsed).
-                        </figcaption>
+                        <figcaption>The web interface on startup.</figcaption>
                     </figure>
                     <figure>
                         <img
                             src="/projects/patchcage-cli.webp"
-                            alt="PatchCage CLI on startup, attached to the shared Harness session with /model, /sessions, /sandbox, /artex, and /help commands"
+                            alt="PatchCage’s terminal app on startup, with its command menu open: sandbox, jailbreak, profile, forge and compat"
                             width="1120"
                             height="640"
                         />
                         <figcaption>
-                            CLI on startup, attached to the same shared session.
-                            Local links trimmed.
+                            The terminal app on startup. 1.12.0 is the version
+                            of pi inside it.
                         </figcaption>
                     </figure>
                 </div>

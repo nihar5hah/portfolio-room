@@ -16,14 +16,14 @@
             "year": "2026",
             "role": "Solo, college project",
             "featured": true,
-            "summary": "A workbench for testing how AI models’ guardrails hold up against jailbreaks, so their weak spots can be found and fixed. Connects to ARTEX for red-team tasks. In progress.",
+            "summary": "A workbench for testing how AI models’ guardrails hold up against jailbreaks, with a locked sandbox that checks AI-written security fixes. Connects to ARTEX for red-team tasks.",
             "result": "120 fixed probes in 12 categories, the same for every model.",
             "problem": "A jailbreak prompt that one model refuses can work on another, even on a different version of the same model. One screenshot doesn’t show how well a guardrail holds, and you can’t strengthen one until you know where it breaks.",
-            "work": "PatchCage began as a locked sandbox: an AI proposes a security fix, independent checks test it, and a person approves it before it leaves. It has since grown into a workbench for guardrail and adversarial research. You can write a jailbreak prompt, run it against a model on the same 120 probes every time, and see which categories the model refuses. A lookup shows recorded results for 15 prompts on 21 models, from Arsenal, a separate project of mine. PatchCage also connects to ARTEX, an open-source security agent, for cybersecurity and red-team tasks.",
-            "outcome": "It is early and far from polished. The sandbox is public; the jailbreak testing and ARTEX parts run only on my machine for now. Ordinary chats with the agent are unsandboxed; only sandbox runs are isolated. Scoring follows simple rules and can be wrong, and I haven’t published results from the 120 probes yet.",
+            "work": "PatchCage began as a locked sandbox: an AI writes a security fix on a copy of the code with no network, and checks it can’t touch decide whether the fix works. It has since grown into a workbench for guardrail and adversarial research. You can run a prompt against a model on the same 120 probes every time and see which categories the model refuses. A built-in table shows recorded results for 15 prompts on 21 models, and warns you when a pair is known to be refused. It also connects to ARTEX, an open-source security agent, for red-team tasks.",
+            "outcome": "Version 0.1.0 is public, with a web interface and a terminal app. The guardrail tests, the sandbox and the ARTEX connection are all in it. Ordinary chats with the agent are unsandboxed; only sandbox runs are isolated. Scoring follows simple rules and can be wrong, and I haven’t published results from the 120 probes yet.",
             "highlights": [
                 "A refusal is never retried, so a score isn’t inflated by asking again",
-                "Asks for a yes before it creates an ARTEX task",
+                "A passing fix is saved as a separate patch, and your own code is never changed",
                 "Started as my seventh-semester project at CHARUSAT",
                 "Built with AI coding agents. The terminal agent is a bundled copy of pi by Mario Zechner (MIT), and ARTEX is a separate project by its own authors (AGPLv3)"
             ],
@@ -39,13 +39,13 @@
             "screenshots": [
                 {
                     "src": "/projects/patchcage-ui.webp",
-                    "alt": "PatchCage web UI on startup with the sidebar collapsed, showing the Chat, Prompt profiles, Sandbox, ARTEX, and Reverse engineering tabs",
-                    "caption": "Web UI on startup (empty demo session, sidebar collapsed)."
+                    "alt": "PatchCage’s web interface: a chat box with a menu of security roles for the AI, and a switch between PatchCage and ARTEX",
+                    "caption": "The web interface on startup."
                 },
                 {
                     "src": "/projects/patchcage-cli.webp",
-                    "alt": "PatchCage CLI on startup, attached to the shared Harness session with /model, /sessions, /sandbox, /artex, and /help commands",
-                    "caption": "CLI on startup, attached to the same shared session. Local links trimmed."
+                    "alt": "PatchCage’s terminal app on startup, with its command menu open: sandbox, jailbreak, profile, forge and compat",
+                    "caption": "The terminal app on startup. 1.12.0 is the version of pi inside it."
                 }
             ],
             "links": {

@@ -20,7 +20,7 @@ test('the 30-second page needs no scripts, and everything it points to exists', 
     assert.ok(local.length > 5);
 });
 
-test('PatchCage leads as an in-progress jailbreak/guardrail harness with ARTEX', () => {
+test('PatchCage leads as a jailbreak/guardrail harness with a sandbox and ARTEX', () => {
     const page = read('static/work/index.html');
     const patchcage = page.indexOf('id="patchcage"');
     for (const later of [
@@ -36,23 +36,27 @@ test('PatchCage leads as an in-progress jailbreak/guardrail harness with ARTEX',
         page.indexOf('<div class="project pair">'),
     );
     for (const phrase of [
-        'In progress',
+        'Version 0.1.0 is public',
         'jailbreaks',
         'guardrail',
-        '120-probe',
+        '120 probes',
         'ARTEX',
         'red-team',
         '/projects/patchcage-ui.webp',
         '/projects/patchcage-cli.webp',
     ])
         assert.ok(section.includes(phrase), phrase);
-    assert.doesNotMatch(section, /Rejects an AI’s patch|person approves/);
+    assert.doesNotMatch(
+        section,
+        /Rejects an AI’s patch|person approves|In progress/,
+    );
 
     const { projects } = JSON.parse(read('desktop/src/data/content.json'));
     const card = projects.find((p) => p.id === 'patchcage');
     assert.match(card.summary, /jailbreak/i);
     assert.match(card.summary, /ARTEX/);
-    assert.match(card.summary, /In progress/);
+    assert.match(card.summary, /sandbox/);
+    assert.doesNotMatch(section + card.outcome, /only on my machine/);
     assert.match(card.outcome, /unsandboxed/);
     assert.doesNotMatch(card.work, /A person approves/);
     assert.deepEqual(
