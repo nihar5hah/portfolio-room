@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import data from '../../data/content.json';
 
@@ -7,14 +7,10 @@ export type Project = (typeof data.projects)[number];
 /** Reserves the picture's space before it loads. Captures are 5:3 unless listed. */
 const SIZES: Record<string, [width: number, height: number]> = {
     '/projects/faceattend.webp': [1280, 648],
-    '/projects/farside.webp': [1440, 900],
     '/projects/kalexam.webp': [1425, 855],
-    '/projects/patchcage.webp': [1440, 949],
     '/projects/room.webp': [1440, 900],
-    '/projects/t3-swap.webp': [1280, 800],
-    '/projects/t3lood.webp': [1440, 810],
 };
-export function ProjectImage({
+function ProjectImage({
     project,
     card = false,
     lazy = false,
@@ -42,6 +38,80 @@ export function ProjectImage({
     );
 }
 
+/**
+ * A muted, looping clip over its still. It plays while it is on screen, and in
+ * the room only while the Mac is open (its frame is inert until then). With
+ * reduced motion the still stays, and a project's own page has the controls.
+ */
+function ProjectClip({
+    project: p,
+    card,
+}: {
+    project: Project;
+    card?: boolean;
+}) {
+    const ref = useRef<HTMLVideoElement>(null);
+    useEffect(() => {
+        const video = ref.current;
+        if (
+            !video ||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        )
+            return;
+        const frame = window.frameElement;
+        let onScreen = false;
+        let active = false;
+        let wanted = true; // False once the visitor pauses it.
+        const update = () => {
+            const next = onScreen && !frame?.hasAttribute('inert');
+            if (next === active) return;
+            active = next;
+            if (!active) {
+                wanted = !video.paused;
+                video.pause();
+            } else if (wanted) video.play().catch(() => undefined);
+        };
+        const seen = new IntersectionObserver((entries) => {
+            onScreen = entries[entries.length - 1].isIntersecting;
+            update();
+        });
+        seen.observe(video);
+        const lid = new MutationObserver(update);
+        if (frame) lid.observe(frame, { attributeFilter: ['inert'] });
+        return () => {
+            seen.disconnect();
+            lid.disconnect();
+        };
+    }, []);
+    return (
+        <video
+            ref={ref}
+            src={'clip' in p ? p.clip : undefined}
+            poster={p.image}
+            width={960}
+            height={540}
+            preload="none"
+            muted
+            loop
+            playsInline
+            controls={!card}
+            aria-label={card ? undefined : p.imageAlt}
+            aria-hidden={card}
+        />
+    );
+}
+
+/** A project's clip if it has one, else its picture. */
+export function ProjectMedia(props: {
+    project: Project;
+    card?: boolean;
+    lazy?: boolean;
+}) {
+    const { project: p, card } = props;
+    if ('clip' in p) return <ProjectClip project={p} card={card} />;
+    return p.image ? <ProjectImage {...props} /> : null;
+}
+
 /** A featured project: picture first, then what it is and what came of it. */
 export function ProjectCard({
     project: p,
@@ -52,7 +122,7 @@ export function ProjectCard({
 }) {
     return (
         <Link className="project-card" to={'/projects/' + p.id}>
-            {p.image && <ProjectImage project={p} card lazy={lazy} />}
+            <ProjectMedia project={p} card lazy={lazy} />
             <div className="project-card-copy">
                 <h3>{p.name}</h3>
                 <p>{p.summary}</p>

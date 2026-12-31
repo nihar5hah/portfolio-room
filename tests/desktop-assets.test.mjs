@@ -85,8 +85,8 @@ test('the page asks early for the picture Home shows first', () => {
     const [, href] = read('desktop/public/index.html').match(
         /<link rel="preload" as="image" href="([^"]+)"/,
     );
-    const first = projects.find((p) => p.featured).image;
-    assert.equal(href, first.replace('.webp', '-960.webp'));
+    const { image, clip } = projects.find((p) => p.featured);
+    assert.equal(href, clip ? image : image.replace('.webp', '-960.webp'));
 });
 
 test('windows are solid; the menu bar and dock keep their glass', () => {

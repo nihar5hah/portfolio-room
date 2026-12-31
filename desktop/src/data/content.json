@@ -34,8 +34,10 @@
                 "MCP",
                 "Semgrep"
             ],
-            "image": "/projects/patchcage.webp",
-            "imageAlt": "PatchCage in a terminal, listing its 120 probes: ten in each of 12 categories",
+            "image": "/projects/patchcage-clip.webp",
+            "imageAlt": "Asking for a fix, picking a prompt with a warning when a model is known to refuse it, running the 120 probes, then the sandbox checking the fix twice",
+            "clip": "/projects/patchcage-clip.mp4",
+            "clipCaption": "From the launch video, so the interface is simplified.",
             "screenshots": [
                 {
                     "src": "/projects/patchcage-ui.webp",
@@ -70,8 +72,9 @@
                 "Unofficial. Derived from T3 Code (MIT) and not affiliated with T3 Tools"
             ],
             "technologies": ["Blood", "Node.js", "C", "SQLite"],
-            "image": "/projects/t3lood.webp",
-            "imageAlt": "The word BLOOD in glowing red letters over its own reflection, under the words Rewritten in",
+            "image": "/projects/t3lood-clip.webp",
+            "imageAlt": "The original server’s numbers, then the rewrite’s: start time, memory and requests a second",
+            "clip": "/projects/t3lood-clip.mp4",
             "links": {
                 "github": "https://github.com/nihar5hah/t3lood"
             }
@@ -95,8 +98,9 @@
                 "Not affiliated with T3 Tools"
             ],
             "technologies": ["Node.js", "GitHub Actions", "Vercel", "Remotion"],
-            "image": "/projects/t3-swap.webp",
-            "imageAlt": "T3 Swap home page with a search field and a grid of custom interfaces",
+            "image": "/projects/t3-swap-clip.webp",
+            "imageAlt": "Copying a listing’s prompt, then a coding agent applying it",
+            "clip": "/projects/t3-swap-clip.mp4",
             "links": {
                 "demo": "https://t3swap.vercel.app",
                 "github": "https://github.com/nihar5hah/t3swap"
@@ -120,8 +124,9 @@
                 "Uses isideload, idevice and iroh. Not affiliated with Aside"
             ],
             "technologies": ["Swift", "SwiftUI", "Node.js", "Rust"],
-            "image": "/projects/farside.webp",
-            "imageAlt": "Farside on iPhone: the session list, and a running session with its steps",
+            "image": "/projects/farside-clip.webp",
+            "imageAlt": "Following a session on the iPhone, then steering it",
+            "clip": "/projects/farside-clip.mp4",
             "links": {
                 "github": "https://github.com/nihar5hah/farside"
             }

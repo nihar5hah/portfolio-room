@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import data from '../../data/content.json';
-import { Project, ProjectCard, ProjectImage, ProjectList } from './ProjectCard';
+import { Project, ProjectCard, ProjectList, ProjectMedia } from './ProjectCard';
 
 function ProjectDetail({ project: p }: { project: Project }) {
     const { projects } = data;
@@ -68,7 +68,10 @@ function ProjectDetail({ project: p }: { project: Project }) {
                     </Link>
                 )}
             </div>
-            {p.image && <ProjectImage project={p} />}
+            <ProjectMedia project={p} />
+            {'clipCaption' in p && (
+                <p className="clip-caption">{p.clipCaption}</p>
+            )}
             {'screenshots' in p && p.screenshots && (
                 <div className="project-shots">
                     {p.screenshots.map((s) => (

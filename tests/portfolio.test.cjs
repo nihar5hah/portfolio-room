@@ -119,7 +119,7 @@ test('project pictures exist and reserve their real shape', () => {
         const file = path.join(root, 'static', p.image);
         assert.ok(fs.existsSync(file), `static${p.image} is missing`);
         const [, width, height] = render('/projects/' + p.id).match(
-            /<img[^>]* width="(\d+)" height="(\d+)"/,
+            /<(?:img|video)[^>]* width="(\d+)" height="(\d+)"/,
         );
         assert.deepEqual(
             [Number(width), Number(height)],
@@ -129,20 +129,20 @@ test('project pictures exist and reserve their real shape', () => {
     }
 });
 
-test('project cards show the 960 px copy; only the Projects page waits to load it', () => {
+test('picture cards show the 960 px copy, and wait to load it', () => {
     const pictures = (url) =>
         [...render(url).matchAll(/<img[^>]*>/g)].map(([tag]) => tag);
     const cards = pictures('/projects');
-    assert.equal(cards.length, data.projects.filter((p) => p.featured).length);
+    assert.equal(
+        cards.length,
+        data.projects.filter((p) => p.featured && !p.clip).length,
+    );
     for (const tag of cards)
         assert.match(tag, /loading="lazy" decoding="async" src=/);
-    const home = pictures('/');
-    assert.equal(home.length, 1);
-    assert.doesNotMatch(home[0], /loading=/);
-    for (const tag of [...cards, ...home])
+    for (const tag of cards)
         assert.match(tag, /src="\/projects\/[\w-]+-960\.webp"/);
-    for (const { id, image } of data.projects) {
-        if (!image) continue;
+    for (const { id, image, clip } of data.projects) {
+        if (!image || clip) continue;
         assert.ok(render('/projects/' + id).includes(`src="${image}"`), id);
         const copy = image.replace('.webp', '-960.webp');
         assert.equal(
@@ -150,6 +150,22 @@ test('project cards show the 960 px copy; only the Projects page waits to load i
             960,
             `${copy}: node desktop/scripts/optimize-images.mjs`,
         );
+    }
+});
+
+test('the desktop plays the clips the work page has', () => {
+    const clips = (html) =>
+        [...html.matchAll(/src="(\/projects\/[\w-]+\.mp4)"/g)].map((m) => m[1]);
+    const work = clips(
+        fs.readFileSync(path.join(root, 'static/work/index.html'), 'utf8'),
+    );
+    assert.ok(work.length >= 4);
+    assert.deepEqual(clips(render('/projects')), work);
+    for (const { id, clip } of data.projects) {
+        if (!clip) continue;
+        assert.ok(fs.existsSync(path.join(root, 'static', clip)), clip);
+        const [tag] = render('/projects/' + id).match(/<video[^>]*>/);
+        assert.match(tag, /preload="none".* controls="" aria-label="/);
     }
 });
 

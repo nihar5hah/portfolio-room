@@ -1158,12 +1158,12 @@ img {
 .portfolio-page .project-card:hover {
     background: var(--mac-fill);
 }
-.project-card img {
+.project-card :is(img, video) {
     display: block;
     flex: none;
     width: 100%;
     height: auto;
-    aspect-ratio: 8 / 5;
+    aspect-ratio: 16 / 9;
     object-fit: cover;
     object-position: top;
 }
@@ -1192,6 +1192,10 @@ img {
     .project-card img {
         width: 46%;
         align-self: stretch;
+    }
+    .project-card video {
+        width: 56%;
+        align-self: center;
     }
     .project-card-copy {
         justify-content: center;
@@ -1229,13 +1233,18 @@ img {
 .project-detail .project-result {
     margin-bottom: 6px;
 }
-.project-detail > img {
+.project-detail > :is(img, video) {
     display: block;
     width: 100%;
     height: auto;
     margin: 24px 0;
     border: 1px solid var(--mac-hairline);
     border-radius: 10px;
+}
+.clip-caption {
+    margin: -14px 0 24px;
+    color: var(--mac-secondary, #6e6e73);
+    font-size: 12px;
 }
 .project-shots {
     display: grid;
